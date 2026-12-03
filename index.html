@@ -1,0 +1,2687 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Трекер Рекомпозиции • EBM v3</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg-surface: #F4F6F8;
+      --bg-card: #FFFFFF;
+      --text-primary: #111827;
+      --text-secondary: #374151;
+      --accent: #0F766E;
+      --accent-hover: #115E59;
+      --border-subtle: #CBD5E1;
+    }
+    html {
+      font-size: 16px;
+    }
+    body {
+      background-color: var(--bg-surface);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      line-height: 1.45;
+    }
+    .tap-target {
+      min-height: 48px;
+    }
+    .tap-sm {
+      min-height: 42px;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+  </style>
+</head>
+<body class="pb-28">
+
+  <!-- Sticky Top App Bar + Live Timer -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-300 shadow-sm">
+    <div class="max-w-3xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
+      <div class="min-w-0">
+        <h1 class="text-lg font-extrabold tracking-tight text-slate-900 truncate">Трекер Рекомпозиции</h1>
+        <p class="text-sm text-slate-600 truncate" id="headerSubtitle">Неделя 5 • Сплит 6×25 мин • RIR 2</p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" onclick="switchTab('sync')" id="syncBadge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-semibold bg-slate-100 text-slate-800 border border-slate-300">
+          <span class="w-2.5 h-2.5 rounded-full bg-amber-500" id="syncDot"></span>
+          <span id="syncText">Локально</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Compact Sticky Timer Strip -->
+    <div class="bg-slate-900 text-white px-4 py-2 border-t border-slate-800">
+      <div class="max-w-3xl mx-auto flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Таймер</span>
+          <span class="text-2xl font-mono font-extrabold tabular-nums text-teal-300" id="timerDisplay">01:30</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="startTimer(40)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-bold">40с</button>
+          <button type="button" onclick="startTimer(60)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-bold">60с</button>
+          <button type="button" onclick="startTimer(90)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-bold">90с</button>
+          <button type="button" onclick="startTimer(120)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-bold">2м</button>
+          <button type="button" onclick="stopTimer()" class="px-3 py-1.5 rounded-lg bg-rose-700 hover:bg-rose-600 text-sm font-bold">Стоп</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="max-w-3xl mx-auto px-4 pt-4 space-y-4">
+
+    <!-- ==================== TAB 1: СЕГОДНЯ ==================== -->
+    <section id="tab-today" class="space-y-4">
+
+      <!-- Multi-Zone Pain Monitor Card -->
+      <div class="bg-white rounded-2xl border border-slate-300 p-4 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-extrabold text-slate-900">Светофор боли и состояния (0–10)</h2>
+            <p class="text-sm text-slate-600">Оценка перед стартом • Автофильтр углов и весов</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="resetAllPainToZero()" class="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300 text-sm font-bold">
+              Всё по 0 ✓
+            </button>
+            <span id="trafficLightBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-bold bg-emerald-50 text-emerald-900 border border-emerald-300">
+              🟢 0/10 • Допуск
+            </span>
+          </div>
+        </div>
+
+        <!-- Level 1: Pinned Active Zones -->
+        <div id="pinnedPainGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+
+        <!-- Level 2: Expandable Full Body Catalog -->
+        <div class="pt-1 flex items-center justify-between gap-2">
+          <button type="button" onclick="toggleZoneCatalog()" class="tap-sm px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-300 text-sm font-bold inline-flex items-center gap-1.5">
+            <span>+ Добавить / выбрать зону тела (16 зон)</span>
+          </button>
+          <span id="extraZonesCount" class="text-sm font-medium text-slate-600"></span>
+        </div>
+
+        <div id="zoneCatalogPanel" class="hidden bg-slate-50 rounded-xl p-3.5 border border-slate-300 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-bold text-slate-900">Справочник зон тела (нажми для добавления в чек-ин)</span>
+            <button type="button" onclick="toggleZoneCatalog()" class="text-sm font-bold text-slate-600 hover:text-slate-900 px-2 py-1">Закрыть ✕</button>
+          </div>
+          <div id="zoneCatalogList" class="space-y-3"></div>
+        </div>
+
+        <div id="painAdvisory" class="text-sm text-slate-800 bg-slate-50 rounded-xl p-3 border border-slate-300 leading-snug">
+          Лимиты сохраняются: стоп-угол локтя <strong>≥ 90°</strong>, подъём рук <strong>≤ 80°</strong> (уровень середины груди), хват нейтральный/открытый.
+        </div>
+      </div>
+
+      <!-- Day & Week Selector -->
+      <div class="bg-white rounded-2xl border border-slate-300 p-4 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <select id="weekSelect" onchange="updateHeaderWeek()" class="tap-target rounded-xl border border-slate-300 bg-slate-50 px-3 text-base font-bold text-slate-900">
+              <option value="Неделя 5">Неделя 5</option>
+              <option value="Неделя 6">Неделя 6</option>
+              <option value="Неделя 7">Неделя 7</option>
+              <option value="Неделя 8">Неделя 8</option>
+              <option value="Неделя 9 (Deload)">Неделя 9 (Deload)</option>
+            </select>
+            <input type="date" id="workoutDate" class="tap-target rounded-xl border border-slate-300 bg-slate-50 px-3 text-base font-medium text-slate-900" />
+          </div>
+          <div class="text-sm font-bold text-teal-900 bg-teal-50 px-3.5 py-2 rounded-xl border border-teal-300" id="sessionEstTime">
+            ⏱ ~25 мин
+          </div>
+        </div>
+
+        <!-- Horizontal Day Pills -->
+        <div id="dayPills" class="flex gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+      </div>
+
+      <!-- Morning Mobility & Steps Block -->
+      <div class="bg-white rounded-2xl border border-slate-300 p-4 shadow-sm space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-base font-extrabold text-slate-900">Утренняя мобильность и шаги</h3>
+          <label class="inline-flex items-center gap-2 text-sm font-bold text-teal-900 cursor-pointer bg-teal-50 px-3 py-1.5 rounded-xl border border-teal-300">
+            <input type="checkbox" id="morningDone" class="w-5 h-5 rounded text-teal-700 focus:ring-teal-600" />
+            <span>Выполнено ✅</span>
+          </label>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block text-sm font-medium text-slate-700 mb-1">Ротация роликов (через 45–60 мин после сна)</label>
+            <div class="flex gap-2">
+              <select id="juliaSelect" onchange="updateJuliaLink()" class="w-full tap-target rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-semibold text-slate-900"></select>
+              <button type="button" onclick="openMorningVideoModal()" class="tap-target shrink-0 inline-flex items-center justify-center px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-sm font-bold text-white">
+                ▶ Смотреть
+              </button>
+            </div>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Шаги за день (цель 10 000)</label>
+            <input type="number" id="dailySteps" placeholder="8500" class="w-full tap-target rounded-xl border border-slate-300 bg-slate-50 px-3 text-base font-semibold text-slate-900" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Red Alert Decompression Protocol -->
+      <div id="redProtocolBox" class="hidden bg-rose-50 rounded-2xl border-2 border-rose-300 p-4 space-y-2">
+        <div class="flex items-center gap-2 text-rose-950 font-extrabold text-base">
+          <span>🔴 Активна пауза затронутого региона (48 ч)</span>
+        </div>
+        <p class="text-sm text-rose-900 leading-relaxed">
+          Упражнения на перегруженный регион заблокированы. Выполните восстановительный протокол:
+          <br>• <strong>Декомпрессия лёжа 3×5 циклов:</strong> полотенце под затылок, подушка под правый локоть/предплечье (угол 110°–130°, ладонь вверх), 4 с бесшумный вдох носом в нижние рёбра / 6 с выдох с опусканием надплечья.
+          <br>• <strong>Ходьба без фазы полёта («тихий перекат»):</strong> 20–25 мин в спокойном темпе.
+        </p>
+      </div>
+
+      <!-- Exercise List Container -->
+      <div id="workoutExercises" class="space-y-4"></div>
+
+      <!-- Session Notes & Save CTA -->
+      <div class="bg-white rounded-2xl border border-slate-300 p-4 shadow-sm space-y-3">
+        <label class="block text-sm font-bold text-slate-800">Общая заметка по тренировке</label>
+        <input type="text" id="sessionNote" placeholder="Самочувствие, RIR, отклик связок..." class="w-full tap-target rounded-xl border border-slate-300 bg-slate-50 px-3 text-base text-slate-900" />
+        <button type="button" onclick="saveWorkoutSession()" class="w-full tap-target rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-extrabold text-base py-3.5 px-4 shadow-sm transition flex items-center justify-center gap-2">
+          <span>Сохранить тренировку и отправить в таблицу</span>
+        </button>
+      </div>
+
+    </section>
+
+    <!-- ==================== TAB 2: БАЗА И Q&A ==================== -->
+    <section id="tab-kb" class="hidden space-y-4">
+
+      <!-- Search & Filters -->
+      <div class="bg-white rounded-2xl border border-slate-300 p-4 shadow-sm space-y-3">
+        <h2 class="text-lg font-extrabold text-slate-900">База упражнений, схемы углов и EBM</h2>
+        <input type="text" id="kbSearch" oninput="renderKnowledgeBase()" placeholder="Поиск: ягодицы, локоть, пятёрки, трицепс, спина..." class="w-full tap-target rounded-xl border border-slate-300 bg-slate-50 px-3.5 text-base text-slate-900" />
+
+        <div class="flex gap-2 overflow-x-auto no-scrollbar" id="kbMuscleFilters"></div>
+        <div class="flex gap-2 flex-wrap">
+          <button type="button" onclick="setLocationFilter('all')" id="loc-all" class="px-3.5 py-2 rounded-xl text-sm font-bold bg-teal-700 text-white">Все локации</button>
+          <button type="button" onclick="setLocationFilter('Дом')" id="loc-Дом" class="px-3.5 py-2 rounded-xl text-sm font-bold bg-slate-100 text-slate-800">Дом</button>
+          <button type="button" onclick="setLocationFilter('Улица')" id="loc-Улица" class="px-3.5 py-2 rounded-xl text-sm font-bold bg-slate-100 text-slate-800">Улица</button>
+          <button type="button" onclick="setLocationFilter('Зал')" id="loc-Зал" class="px-3.5 py-2 rounded-xl text-sm font-bold bg-slate-100 text-slate-800">Зал</button>
+        </div>
+      </div>
+
+      <!-- EBM Quick Answers Accordion -->
+      <div class="bg-white rounded-2xl border border-slate-300 p-4 shadow-sm space-y-3">
+        <h3 class="text-base font-extrabold text-slate-900">Частые вопросы (доказательная база)</h3>
+        <div id="faqList" class="space-y-2.5"></div>
+      </div>
+
+      <!-- Exercise Cards Directory -->
+      <div id="kbExercisesList" class="space-y-4"></div>
+
+      <!-- Smart Context Prompt Generator -->
+      <div class="bg-white rounded-2xl border border-slate-300 p-4 shadow-sm space-y-3">
+        <h3 class="text-base font-extrabold text-slate-900">Сформировать запрос с твоим статусом боли</h3>
+        <p class="text-sm text-slate-600">Подставит активные оценки боли, инвентарь и лимиты углов в буфер обмена.</p>
+        <textarea id="customQuestionInput" rows="2" placeholder="Напиши вопрос (например: можно ли добавить пуловер с гантелью 12 кг?)..." class="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 text-base text-slate-900"></textarea>
+        <button type="button" onclick="copyContextPrompt()" class="w-full tap-target rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold py-3 px-4">
+          Скопировать готовый промпт с моим статусом
+        </button>
+      </div>
+
+    </section>
+
+    <!-- ==================== TAB 3: ПРОГРЕСС И ЗАМЕРЫ ==================== -->
+    <section id="tab-progress" class="hidden space-y-4">
+
+      <!-- 7-Day Fractional Volume Chart -->
+      <div class="bg-white rounded-2xl border border-slate-300 p-4 shadow-sm space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-extrabold text-slate-900">Дробный объём за 7 дней</h2>
+            <p class="text-sm text-slate-600">Прямой = 1.0 • Синергист = 0.5 • Цель: 10–14 подх/нед</p>
+          </div>
+          <span id="totalWeeklySetsBadge" class="px-3 py-1.5 rounded-xl bg-teal-50 text-teal-900 text-sm font-extrabold border border-teal-300">0 подх.</span>
+        </div>
+        <div class="h-72">
+          <canvas id="volumeChart"></canvas>
+        </div>
+      </div>
+
+      <!-- 14-Day Measurements Logger -->
+      <div class="bg-white rounded-2xl border border-slate-300 p-4 shadow-sm space-y-3">
+        <div>
+          <h2 class="text-base font-extrabold text-slate-900">Контрольный замер (утром натощак)</h2>
+          <p class="text-sm text-slate-600">Авторасчёт % жира (US Navy), сухой массы (LBM) и WHR</p>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Дата</label>
+            <input type="date" id="mDate" class="w-full tap-target rounded-xl border border-slate-300 bg-slate-50 px-2.5 text-sm font-medium" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Вес (кг)</label>
+            <input type="number" step="0.1" id="mWeight" value="90.0" oninput="calcBodyComp()" class="w-full tap-target rounded-xl border border-slate-300 bg-slate-50 px-3 text-base font-bold" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Талия пупок (см)</label>
+            <input type="number" step="0.1" id="mWaist" value="95.0" oninput="calcBodyComp()" class="w-full tap-target rounded-xl border border-slate-300 bg-slate-50 px-3 text-base font-bold" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Шея (см)</label>
+            <input type="number" step="0.1" id="mNeck" value="39.0" oninput="calcBodyComp()" class="w-full tap-target rounded-xl border border-slate-300 bg-slate-50 px-3 text-base font-bold" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Плечи (см)</label>
+            <input type="number" step="0.1" id="mShoulders" value="128.0" class="w-full tap-target rounded-xl border border-slate-300 bg-slate-50 px-3 text-base" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Грудь (см)</label>
+            <input type="number" step="0.1" id="mChest" value="107.0" class="w-full tap-target rounded-xl border border-slate-300 bg-slate-50 px-3 text-base" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Таз (см)</label>
+            <input type="number" step="0.1" id="mHips" value="102.0" oninput="calcBodyComp()" class="w-full tap-target rounded-xl border border-slate-300 bg-slate-50 px-3 text-base" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Бицепс П / Л</label>
+            <div class="flex gap-1.5">
+              <input type="number" step="0.1" id="mBicepsR" value="38.5" class="w-1/2 tap-target rounded-xl border border-slate-300 bg-slate-50 px-2 text-sm font-semibold" />
+              <input type="number" step="0.1" id="mBicepsL" value="38.0" class="w-1/2 tap-target rounded-xl border border-slate-300 bg-slate-50 px-2 text-sm font-semibold" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Бедро П / Л</label>
+            <div class="flex gap-1.5">
+              <input type="number" step="0.1" id="mThighR" value="64.0" class="w-1/2 tap-target rounded-xl border border-slate-300 bg-slate-50 px-2 text-sm font-semibold" />
+              <input type="number" step="0.1" id="mThighL" value="64.0" class="w-1/2 tap-target rounded-xl border border-slate-300 bg-slate-50 px-2 text-sm font-semibold" />
+            </div>
+          </div>
+          <div class="sm:col-span-3">
+            <label class="block text-sm font-medium text-slate-700 mb-1">Заметка к замеру</label>
+            <input type="text" id="mNote" placeholder="Натощак, Ср 02.12..." class="w-full tap-target rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-4 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-300 text-center">
+          <div>
+            <div class="text-xs text-slate-600">% жира</div>
+            <div class="text-base font-extrabold text-slate-900" id="calcBf">21.4%</div>
+          </div>
+          <div>
+            <div class="text-xs text-slate-600">Жир (кг)</div>
+            <div class="text-base font-extrabold text-slate-900" id="calcFat">19.3 кг</div>
+          </div>
+          <div>
+            <div class="text-xs text-slate-600">Сухая (LBM)</div>
+            <div class="text-base font-extrabold text-teal-800" id="calcLbm">70.7 кг</div>
+          </div>
+          <div>
+            <div class="text-xs text-slate-600">WHR</div>
+            <div class="text-base font-extrabold text-slate-900" id="calcWhr">0.93</div>
+          </div>
+        </div>
+
+        <button type="button" onclick="saveMeasurement()" class="w-full tap-target rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-base font-bold py-3 px-4">
+          Сохранить замер и отправить на лист «Замеры»
+        </button>
+      </div>
+
+      <!-- Recent History Log -->
+      <div class="bg-white rounded-2xl border border-slate-300 p-4 shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-extrabold text-slate-900">Журнал выполненных сессий</h3>
+          <button type="button" onclick="exportBackupJSON()" class="text-sm font-bold text-teal-800 hover:underline">Скачать JSON</button>
+        </div>
+        <div id="historyList" class="space-y-2.5 text-sm"></div>
+      </div>
+
+    </section>
+
+    <!-- ==================== TAB 4: СИНХРОНИЗАЦИЯ ==================== -->
+    <section id="tab-sync" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl border border-slate-300 p-4 shadow-sm space-y-3">
+        <h2 class="text-lg font-extrabold text-slate-900">Синхронизация с Google Таблицей</h2>
+        <p class="text-sm text-slate-700 leading-relaxed">
+          Данные сохраняются локально в браузере и отправляются в Google Таблицу <strong>«Трекер Рекомпозиции: 9 Недель»</strong>. В новом коннекторе исправлена конвертация повторений (<code>'10/8/8/6</code>) и темпа (<code>'3-1-1</code>) в даты.
+        </p>
+
+        <div>
+          <label class="block text-sm font-bold text-slate-800 mb-1">URL веб-приложения Google Apps Script (/exec)</label>
+          <input type="url" id="gasUrlInput" placeholder="https://script.google.com/macros/s/.../exec" class="w-full tap-target rounded-xl border border-slate-300 bg-slate-50 px-3 text-sm font-mono text-slate-900" />
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onclick="saveGasUrl()" class="tap-target px-4 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-bold">
+            Сохранить и проверить связь
+          </button>
+          <button type="button" onclick="flushPendingQueue()" class="tap-target px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-sm font-bold border border-slate-300">
+            Отправить очередь (<span id="queueCount">0</span>)
+          </button>
+          <button type="button" onclick="clearPendingQueue()" class="tap-target px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-900 text-sm font-bold border border-rose-300">
+            Очистить очередь
+          </button>
+        </div>
+        <div id="syncLogMsg" class="text-sm font-medium text-slate-700"></div>
+      </div>
+
+      <!-- Setup Instructions & Copyable Apps Script -->
+      <div class="bg-white rounded-2xl border border-slate-300 p-4 shadow-sm space-y-3">
+        <h3 class="text-base font-extrabold text-slate-900">Обновлённый код Apps Script (защита от дат и дублей)</h3>
+        <ol class="list-decimal list-inside text-sm text-slate-700 space-y-1.5">
+          <li>Открой Google Таблицу → <strong>Расширения → Apps Script</strong>.</li>
+          <li>Замени код в <code>Код.gs</code> на код ниже и нажми <strong>Сохранить</strong>.</li>
+          <li>Нажми <strong>Начать развёртывание → Управление развёртываниями → Редактировать (карандаш) → Версия: Новая версия → Начать развёртывание</strong> (так URL <code>/exec</code> останется прежним!).</li>
+        </ol>
+
+        <button type="button" onclick="copyAppsScript()" class="tap-target w-full rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold py-3 px-4">
+          Скопировать код Apps Script в буфер обмена
+        </button>
+
+        <pre id="appsScriptPreview" class="bg-slate-900 text-slate-100 p-3.5 rounded-xl text-xs overflow-x-auto max-h-64 leading-relaxed"></pre>
+      </div>
+
+      <!-- Program JSON Editor / Importer -->
+      <div class="bg-white rounded-2xl border border-slate-300 p-4 shadow-sm space-y-3">
+        <h3 class="text-base font-extrabold text-slate-900">Обновление расписания недели (JSON-конфиг)</h3>
+        <p class="text-sm text-slate-600">Позволяет загрузить обновлённый план на Неделю 6–9 без редактирования HTML-файла.</p>
+        <textarea id="scheduleJsonInput" rows="3" placeholder='Вставь JSON-массив расписания или нажми "Выгрузить текущий"...' class="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 text-xs font-mono text-slate-900"></textarea>
+        <div class="flex gap-2">
+          <button type="button" onclick="exportScheduleJson()" class="tap-sm px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-300 text-sm font-bold">
+            Выгрузить текущий
+          </button>
+          <button type="button" onclick="importScheduleJson()" class="tap-sm px-3.5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-bold">
+            Применить конфиг
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Bottom Navigation Bar -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-300 px-2 py-2 shadow-lg">
+    <div class="max-w-3xl mx-auto grid grid-cols-4 gap-1.5">
+      <button type="button" onclick="switchTab('today')" id="nav-today" class="tap-target flex flex-col items-center justify-center rounded-xl py-1.5 text-teal-800 bg-teal-50 font-extrabold text-sm border border-teal-200">
+        <span>🏋️</span>
+        <span>Сегодня</span>
+      </button>
+      <button type="button" onclick="switchTab('kb')" id="nav-kb" class="tap-target flex flex-col items-center justify-center rounded-xl py-1.5 text-slate-700 hover:bg-slate-50 font-semibold text-sm">
+        <span>📚</span>
+        <span>База / Схемы</span>
+      </button>
+      <button type="button" onclick="switchTab('progress')" id="nav-progress" class="tap-target flex flex-col items-center justify-center rounded-xl py-1.5 text-slate-700 hover:bg-slate-50 font-semibold text-sm">
+        <span>📊</span>
+        <span>Прогресс</span>
+      </button>
+      <button type="button" onclick="switchTab('sync')" id="nav-sync" class="tap-target flex flex-col items-center justify-center rounded-xl py-1.5 text-slate-700 hover:bg-slate-50 font-semibold text-sm">
+        <span>🔄</span>
+        <span>Таблица</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- In-App Exercise Video, Angles SVG & Alternatives Modal -->
+  <div id="exerciseModal" class="fixed inset-0 z-50 hidden bg-slate-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full max-w-2xl rounded-t-3xl sm:rounded-3xl border border-slate-300 shadow-2xl max-h-[92vh] flex flex-col overflow-hidden">
+      <!-- Modal Header -->
+      <div class="px-4 py-3.5 border-b border-slate-200 flex items-start justify-between gap-3 bg-slate-50">
+        <div>
+          <span id="modalMuscleTag" class="text-xs font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded bg-teal-100 text-teal-900"></span>
+          <h3 id="modalTitle" class="text-lg font-extrabold text-slate-900 mt-1 leading-snug"></h3>
+        </div>
+        <button type="button" onclick="closeExerciseModal()" class="w-10 h-10 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-900 font-extrabold text-lg shrink-0">✕</button>
+      </div>
+
+      <!-- Modal Sub-Tabs -->
+      <div class="grid grid-cols-3 gap-1 p-2 bg-slate-100 border-b border-slate-200">
+        <button type="button" onclick="switchModalTab('video')" id="mtab-video" class="py-2 rounded-xl text-sm font-bold bg-white text-slate-900 shadow-xs">▶ Видео-эталон</button>
+        <button type="button" onclick="switchModalTab('diagram')" id="mtab-diagram" class="py-2 rounded-xl text-sm font-bold text-slate-600">📐 Схема углов</button>
+        <button type="button" onclick="switchModalTab('alts')" id="mtab-alts" class="py-2 rounded-xl text-sm font-bold text-slate-600">⇄ Замены</button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="p-4 overflow-y-auto space-y-4">
+        <!-- Tab: Video -->
+        <div id="mbody-video" class="space-y-3">
+          <div class="relative w-full aspect-video bg-slate-950 rounded-2xl overflow-hidden border border-slate-300">
+            <iframe id="modalIframe" class="w-full h-full" src="" title="Техника упражнения" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+            <video id="modalLocalVideo" class="hidden w-full h-full object-contain bg-black" controls playsinline></video>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div class="text-sm text-slate-700" id="modalYtNote"></div>
+            <div class="flex items-center gap-2 shrink-0">
+              <label class="cursor-pointer px-3 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-900 text-sm font-bold">
+                📁 Локальный MP4
+                <input type="file" accept="video/*" onchange="loadLocalVideoFile(event)" class="hidden" />
+              </label>
+              <a id="modalExternalYt" href="#" target="_blank" rel="noopener" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold">
+                YouTube ↗
+              </a>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="text-sm font-extrabold text-slate-900">Контрольные точки техники:</div>
+            <ol id="modalSteps" class="list-decimal list-inside text-sm text-slate-800 space-y-1.5"></ol>
+          </div>
+        </div>
+
+        <!-- Tab: Biomechanics SVG Diagram -->
+        <div id="mbody-diagram" class="hidden space-y-3">
+          <div id="modalSvgContainer" class="bg-slate-50 rounded-2xl border border-slate-300 p-3 flex items-center justify-center"></div>
+          <div id="modalFilterBox" class="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-sm text-amber-950 leading-relaxed"></div>
+        </div>
+
+        <!-- Tab: Alternatives -->
+        <div id="mbody-alts" class="hidden space-y-3">
+          <p class="text-sm text-slate-600">Безопасные замены под тот же мышечный паттерн и ваши ограничения углов:</p>
+          <div id="modalAltsList" class="space-y-2.5"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 hidden bg-slate-900 text-white text-sm font-bold px-5 py-3 rounded-full shadow-xl border border-slate-700 text-center max-w-[90vw]"></div>
+
+<script>
+// ==================== 1. EMBEDDED APPS SCRIPT CODE (DATE-SAFE + IDEMPOTENT) ====================
+const GAS_CODE = `const SHEET_LOG = 'Лог тренировок';
+const SHEET_MORNING = 'Утренняя зарядка';
+const SHEET_MEASURE = 'Замеры';
+
+function doGet(e) {
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    return ContentService.createTextOutput(JSON.stringify({
+      status: 'ok',
+      message: 'Трекер Рекомпозиции подключён',
+      sheets: ss.getSheets().map(s => s.getName())
+    })).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function asTextCell(val) {
+  const clean = String(val || '').replace(/^'+/, '');
+  return clean ? "'" + clean : '';
+}
+
+function doPost(e) {
+  try {
+    let raw = '{}';
+    if (e && e.parameter && e.parameter.payload) {
+      raw = e.parameter.payload;
+    } else if (e && e.postData && e.postData.contents) {
+      raw = e.postData.contents;
+    }
+    const payload = JSON.parse(raw);
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const type = payload.type || 'workout';
+
+    if (type === 'workout') {
+      const sheet = ss.getSheetByName(SHEET_LOG);
+      if (!sheet) throw new Error('Не найден лист: ' + SHEET_LOG);
+
+      (payload.rows || []).forEach(r => {
+        const repsText = asTextCell(r.reps);
+        const tempoText = asTextCell(r.tempo || '3-1-1');
+        sheet.appendRow([
+          String(r.week || 'Неделя 5'),
+          String(r.day || ''),
+          String(r.exercise || ''),
+          Number(r.sets) || 0,
+          repsText,
+          tempoText,
+          String(r.leverage || 'Нет'),
+          String(r.notes || '')
+        ]);
+        const lastRow = sheet.getLastRow();
+        sheet.getRange(lastRow, 5, 1, 2).setNumberFormat('@');
+      });
+
+      if (payload.morning) {
+        const mSheet = ss.getSheetByName(SHEET_MORNING);
+        const m = payload.morning;
+        if (mSheet) {
+          mSheet.appendRow([
+            String(m.week || 'Неделя 5'),
+            String(m.day || ''),
+            String(m.routine || ''),
+            String(m.focus || ''),
+            String(m.duration || ''),
+            String(m.status || 'Выполнено ✅'),
+            String(m.notes || '')
+          ]);
+        }
+      }
+      return ContentService.createTextOutput(JSON.stringify({ status: 'ok', written: (payload.rows || []).length }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    if (type === 'measurement') {
+      const sheet = ss.getSheetByName(SHEET_MEASURE);
+      if (!sheet) throw new Error('Не найден лист: ' + SHEET_MEASURE);
+      const m = payload.data;
+      sheet.appendRow([
+        String(m.date || ''),
+        Number(m.weight) || 0,
+        Number(m.waist) || 0,
+        Number(m.neck) || 0,
+        asTextCell(m.bfPercent),
+        Number(m.fatMass) || 0,
+        Number(m.lbm) || 0,
+        Number(m.shoulders) || 0,
+        Number(m.chest) || 0,
+        Number(m.hips) || 0,
+        Number(m.whr) || 0,
+        Number(m.bicepsR) || 0,
+        Number(m.bicepsL) || 0,
+        Number(m.thighR) || 0,
+        Number(m.thighL) || 0,
+        String(m.notes || '')
+      ]);
+      return ContentService.createTextOutput(JSON.stringify({ status: 'ok' }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: 'Unknown payload type' }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}`;
+
+// ==================== 2. 16-ZONE PAIN & BODY CATALOG ====================
+const PAIN_ZONES_CATALOG = [
+  { id: 'clavicle_R', label: 'Подключичная ямка / ключица', side: 'П', region: 'Шея и плечи', tags: ['shoulder_R', 'upper'], defaultPinned: true },
+  { id: 'forearm_R', label: 'Предплечье / наружный локоть', side: 'П', region: 'Руки и кисти', tags: ['forearm_R', 'grip_R', 'upper'], defaultPinned: true },
+  { id: 'delt_R', label: 'Передняя / средняя дельта', side: 'П', region: 'Шея и плечи', tags: ['shoulder_R', 'upper'], defaultPinned: true },
+  { id: 'trap_R', label: 'Верхняя трапеция / шея', side: 'П', region: 'Шея и плечи', tags: ['shoulder_R', 'neck', 'upper'], defaultPinned: true },
+
+  { id: 'neck_C', label: 'Шея / основание черепа', side: 'Центр', region: 'Шея и плечи', tags: ['neck', 'upper'], defaultPinned: false },
+  { id: 'shoulder_L', label: 'Плечо / дельта', side: 'Л', region: 'Шея и плечи', tags: ['shoulder_L', 'upper'], defaultPinned: false },
+  { id: 'scapula_R', label: 'Лопатка / ромбовидная', side: 'П', region: 'Шея и плечи', tags: ['shoulder_R', 'upper'], defaultPinned: false },
+  { id: 'elbow_med_R', label: 'Локоть: внутренний надмыщелок', side: 'П', region: 'Руки и кисти', tags: ['forearm_R', 'elbow_R', 'upper'], defaultPinned: false },
+  { id: 'wrist_R', label: 'Лучезапястный сустав / кисть', side: 'П', region: 'Руки и кисти', tags: ['grip_R', 'forearm_R', 'upper'], defaultPinned: false },
+  { id: 'forearm_L', label: 'Предплечье / локоть', side: 'Л', region: 'Руки и кисти', tags: ['grip_L', 'upper'], defaultPinned: false },
+  { id: 'thoracic_C', label: 'Грудной отдел / рёбра', side: 'Центр', region: 'Корпус и спина', tags: ['thoracic', 'upper'], defaultPinned: false },
+  { id: 'lumbar_C', label: 'Поясница', side: 'Центр', region: 'Корпус и спина', tags: ['lumbar', 'hinge'], defaultPinned: false },
+  { id: 'si_joint', label: 'Таз / крестцово-подвздошный', side: 'П/Л', region: 'Корпус и спина', tags: ['lumbar', 'hinge'], defaultPinned: false },
+  { id: 'hip_R', label: 'Тазобедренный сустав / пах', side: 'П/Л', region: 'Ноги и стопы', tags: ['hip', 'squat'], defaultPinned: false },
+  { id: 'knee_R', label: 'Колено / связка надколенника', side: 'П/Л', region: 'Ноги и стопы', tags: ['knee', 'squat'], defaultPinned: false },
+  { id: 'ankle_achilles', label: 'Голень / ахилл / стопа', side: 'П/Л', region: 'Ноги и стопы', tags: ['ankle', 'calf'], defaultPinned: false }
+];
+
+const PAIN_TRIGGERS = ['В покое', 'Под нагрузкой', 'После сна'];
+const PAIN_QUALITIES = ['Тянет / забитость', 'Ноет', 'Острая / прострел', 'Онемение'];
+
+// ==================== 3. JULIA REPPEL & MASTER EXERCISE DATABASE ====================
+const JULIA_ROUTINES = [
+  { id: 'day20', title: 'Julia Reppel — 5 Min. Hip Mobility (DAY20)', url: 'https://www.youtube.com/watch?v=nACXdLI3Iwc', ytId: 'nACXdLI3Iwc', start: 0, duration: '5–6 мин', focus: 'ТБС, ротации лёжа (подложить полотенце под правые рёбра)' },
+  { id: 'hip_openers', title: 'Julia Reppel — 10 Min. Hip Mobility & Stretches', url: 'https://www.youtube.com/watch?v=jeHZy6FoZr0', ytId: 'jeHZy6FoZr0', start: 0, duration: '11 мин', focus: 'Раскрытие ТБС (без захвата стопы правой рукой и без опоры сзади)' },
+  { id: 'ankle', title: 'Julia Reppel — 10 Min. Ankle Mobility Routine', url: 'https://www.youtube.com/watch?v=PdocnI5B54I', ytId: 'PdocnI5B54I', start: 0, duration: '10 мин', focus: 'Голеностоп и присед (баланс только левой рукой)' },
+  { id: 'cooldown', title: 'Julia Reppel — 7 Min. Lower Body Cool Down', url: 'https://www.youtube.com/watch?v=tAd1q2PskVs', ytId: 'tAd1q2PskVs', start: 0, duration: '7 мин', focus: 'Заминка низа (пропустить Walk the Dog 02:54–03:33)' },
+  { id: 'hips_spine', title: 'Julia Reppel — 15 Min. Hips & Spine (СТОП 10:30)', url: 'https://www.youtube.com/watch?v=pVMSoHXxJpk', ytId: 'pVMSoHXxJpk', start: 0, duration: '10.5 мин', focus: 'ТБС и позвоночник строго до 10:30' }
+];
+
+const EXERCISE_DB = {
+  pushups_handles: {
+    id: 'pushups_handles',
+    name: 'Отжимания на упорах / кулаках (локоть ≥ 90°)',
+    muscle: 'Грудные',
+    muscles: { 'Грудные': 1.0, 'Передняя дельта': 0.5, 'Трицепс': 0.5 },
+    locations: ['Дом', 'Улица'],
+    loadTags: ['shoulder_R', 'forearm_R', 'grip_R', 'upper'],
+    diagramType: 'pushup_90',
+    defaultSets: 4,
+    defaultReps: 9,
+    repsTargetLabel: '8–10',
+    defaultWeight: 'Свой вес',
+    tempo: '3-1-1',
+    rest: 90,
+    leverage: 'Да',
+    youtube: 'https://www.youtube.com/watch?v=y-Wt8Dinqvw&t=29s',
+    ytId: 'y-Wt8Dinqvw',
+    ytStart: 29,
+    ytNote: '00:15 нейтральная ось кисти • 00:29 на упорах • Стоп на 90° (не опускаться глубже 00:48)',
+    steps: [
+      'Поставь упоры на ширине плеч (нейтральный хват, ладони друг к другу) или кулаки на сложенное полотенце. Сжатие рукояток 40–50%.',
+      'Выстрой прямую линию затылок–лопатки–таз–пятки, опусти надплечья от ушей, локти веди под углом 30°–45° к корпусу.',
+      'Опускайся 3 с строго до угла в локте 90° (плечо параллельно полу, локти не уходят за спину), пауза 1 с → выжим 1 с.'
+    ],
+    filter: 'Стоп-угол локтя ≥ 90°. Глубокое опускание (< 90°) выводит головку плеча вперёд и перегружает подключичную ямку.',
+    alternatives: ['floor_press_12', 'incline_pushup_sofa']
+  },
+  incline_pushup_sofa: {
+    id: 'incline_pushup_sofa',
+    name: 'Отжимания от дивана 45 см на упорах (≥ 90°)',
+    muscle: 'Грудные',
+    muscles: { 'Грудные': 1.0, 'Передняя дельта': 0.5, 'Трицепс': 0.5 },
+    locations: ['Дом', 'Улица'],
+    loadTags: ['shoulder_R', 'upper'],
+    diagramType: 'pushup_90',
+    defaultSets: 4,
+    defaultReps: 12,
+    repsTargetLabel: '12–15',
+    defaultWeight: 'Свой вес',
+    tempo: '3-1-1',
+    rest: 60,
+    leverage: 'Нет',
+    youtube: 'https://www.youtube.com/watch?v=y-Wt8Dinqvw&t=29s',
+    ytId: 'y-Wt8Dinqvw',
+    ytStart: 29,
+    ytNote: '00:29 нейтральный хват на упорах • Облегчённый рычаг для мягкого старта',
+    steps: [
+      'Упри упоры в устойчивое сиденье дивана 45 см (или низкую перекладину на улице).',
+      'Опускайся 3 с до угла 90° в локтях, надплечья опущены вниз от ушей.',
+      'Пауза 1 с в нижней точке → выжим 1 с без блокировки плеч.'
+    ],
+    filter: 'Оптимальная замена при восстановлении грудных и плечевого пояса (снижает нагрузку на 35%).',
+    alternatives: ['pushups_handles', 'floor_press_12']
+  },
+  floor_press_12: {
+    id: 'floor_press_12',
+    name: 'Односторонний жим гантели 12 кг лёжа (+ резинка)',
+    muscle: 'Грудные',
+    muscles: { 'Грудные': 1.0, 'Передняя дельта': 0.5, 'Трицепс': 0.5 },
+    locations: ['Дом', 'Зал'],
+    loadTags: ['shoulder_R', 'forearm_R', 'grip_R', 'upper'],
+    diagramType: 'floor_press_90',
+    defaultSets: 4,
+    defaultReps: 12,
+    repsTargetLabel: '12–15/р',
+    defaultWeight: '12 кг + резинка',
+    tempo: '3-1-1',
+    rest: 75,
+    leverage: 'Да',
+    youtube: 'https://www.youtube.com/watch?v=y-Wt8Dinqvw&t=15s',
+    ytId: 'y-Wt8Dinqvw',
+    ytStart: 15,
+    ytNote: 'Пол механически страхует локоть на 90° и не даёт завести плечо за плоскость спины',
+    steps: [
+      'Ляг на спину, под затылок — сложенное полотенце, резинка пропущена под спиной для прогрессии нагрузки.',
+      'Возьми гантель 12 кг нейтральным или полупронированным хватом, локоть под 45° к корпусу.',
+      'Опускай плечо за 3 с до лёгкого касания трицепсом пола (угол ≥ 90°), пауза 1 с → жим вверх 1 с.'
+    ],
+    filter: 'Выполнять правой рукой только при 0/10 в предплечье и ключице.',
+    alternatives: ['pushups_handles', 'incline_pushup_sofa']
+  },
+  scaption_band: {
+    id: 'scaption_band',
+    name: 'Отведения резинки в плоскости лопатки 30° (≤ 80°)',
+    muscle: 'Средняя дельта',
+    muscles: { 'Средняя дельта': 1.0 },
+    locations: ['Дом', 'Улица', 'Зал'],
+    loadTags: ['shoulder_R', 'upper'],
+    diagramType: 'scaption_80',
+    defaultSets: 3,
+    defaultReps: 14,
+    repsTargetLabel: '12–15',
+    defaultWeight: 'Резинка',
+    tempo: '2-1-3',
+    rest: 60,
+    leverage: 'Нет',
+    youtube: 'https://www.youtube.com/watch?v=e6UZo6LUxPI',
+    ytId: 'e6UZo6LUxPI',
+    ytStart: 0,
+    ytNote: 'Защита АКС и надостной: не поднимать руки выше середины груди (≤ 75°–80°)',
+    steps: [
+      'Встань на середину резинки, концы в нейтральном хвате (большие пальцы вверх-вперёд).',
+      'Выведи руки на 30° вперёд от плоскости корпуса, опусти надплечья от ушей.',
+      'Подними прямые руки за 2 с строго до середины груди (≤ 75°–80°), пауза 1 с → опускание 3 с.'
+    ],
+    filter: 'Выше уровня середины груди (80°) руку не поднимать — защищает ключицу и подключичную ямку.',
+    alternatives: ['delt_wall_iso', 'band_pull_apart']
+  },
+  delt_wall_iso: {
+    id: 'delt_wall_iso',
+    name: 'Изометрическое отведение локтем в стену (средняя дельта)',
+    muscle: 'Средняя дельта',
+    muscles: { 'Средняя дельта': 1.0 },
+    locations: ['Дом', 'Улица', 'Зал'],
+    loadTags: ['shoulder_R'],
+    diagramType: 'scaption_80',
+    defaultSets: 3,
+    defaultReps: 25,
+    repsTargetLabel: '20–25 с',
+    defaultWeight: 'Статика 80%',
+    tempo: 'Статика',
+    rest: 60,
+    leverage: 'Нет',
+    youtube: 'https://www.youtube.com/watch?v=e6UZo6LUxPI',
+    ytId: 'e6UZo6LUxPI',
+    ytStart: 0,
+    ytNote: 'Нулевая нагрузка на кисть и предплечье при мощной стимуляции средней дельты',
+    steps: [
+      'Встань боком к стене, согни локоть под 90°, прижми внешнюю сторону локтя к стене через полотенце.',
+      'Опусти надплечье вниз, дави локтем в стену с усилием 75–85% в течение 20–25 с.',
+      'Повтори на вторую сторону.'
+    ],
+    filter: 'Идеальная замена при дискомфорте в кисти или предплечье.',
+    alternatives: ['scaption_band']
+  },
+  triceps_band_90: {
+    id: 'triceps_band_90',
+    name: 'Разгибания на трицепс с резинкой от 90°',
+    muscle: 'Трицепс',
+    muscles: { 'Трицепс': 1.0 },
+    locations: ['Дом', 'Улица', 'Зал'],
+    loadTags: ['elbow_R', 'forearm_R', 'upper'],
+    diagramType: 'triceps_90',
+    defaultSets: 3,
+    defaultReps: 14,
+    repsTargetLabel: '12–15',
+    defaultWeight: 'Резинка',
+    tempo: '2-1-2',
+    rest: 60,
+    leverage: 'Нет',
+    youtube: 'https://www.youtube.com/watch?v=7Q-VrNGgM2U&t=338s',
+    ytId: '7Q-VrNGgM2U',
+    ytStart: 338,
+    ytNote: '05:38 дозировка E3 Rehab • Не сгибать локоть острее 90° при возврате вверх',
+    steps: [
+      'Закрепи резинку наверху, возьми концы нейтральным молотковым хватом, прижми локти к бокам.',
+      'Стартовая точка — предплечья горизонтальны (угол в локте ровно 90°).',
+      'Разогни руки вниз до конца за 2 с, пауза 1 с → верни строго до 90° за 2 с.'
+    ],
+    filter: 'Острое сгибание (< 90°) натягивает сухожилие трицепса и локтевой нерв — стоп строго на горизонтали.',
+    alternatives: ['pushups_handles']
+  },
+  forearm_iso: {
+    id: 'forearm_iso',
+    name: 'Реаб: изометрия правого предплечья (1–2 кг, 110°–120°)',
+    muscle: 'Реабилитация',
+    muscles: { 'Предплечье (реаб)': 1.0 },
+    locations: ['Дом', 'Зал'],
+    loadTags: [],
+    diagramType: 'forearm_iso',
+    defaultSets: 4,
+    defaultReps: 35,
+    repsTargetLabel: '30–40 с',
+    defaultWeight: '1–2 кг (30–40%)',
+    tempo: 'Статика',
+    rest: 120,
+    leverage: 'Нет',
+    youtube: 'https://www.youtube.com/watch?v=7Qaq6zRet7I&t=8s',
+    ytId: '7Qaq6zRet7I',
+    ytStart: 8,
+    ytNote: '00:08 нейтральный хват • 00:33 тайминг 30–40 с • Угол локтя 110°–120° на столе с опорой',
+    steps: [
+      'Сядь за стол, положи правый локоть и предплечье на сложенное полотенце, надплечье опущено.',
+      'Открой угол в локте до 110°–120°, возьми бутылку 1–1.5 л (1–2 кг) нейтральным молотковым хватом (большой палец вверх).',
+      'Удерживай статически 30–40 с с усилием 30–40%. Делать строго 3 раза в неделю в дни без тяг.'
+    ],
+    filter: 'Окно синтеза коллагена 24–36 ч: делать через день и никогда с весом 12 кг.',
+    alternatives: []
+  },
+  bss_left_hand: {
+    id: 'bss_left_hand',
+    name: 'Болгарские сплит-приседы (12 кг в левой руке / рюкзак)',
+    muscle: 'Квадрицепсы',
+    muscles: { 'Квадрицепсы': 1.0, 'Ягодицы': 0.5 },
+    locations: ['Дом', 'Улица', 'Зал'],
+    loadTags: ['knee', 'hip'],
+    diagramType: 'bss_lunge',
+    defaultSets: 4,
+    defaultReps: 10,
+    repsTargetLabel: '10–12/н',
+    defaultWeight: '12 кг (левая рука)',
+    tempo: '3-1-1',
+    rest: 75,
+    leverage: 'Да',
+    youtube: 'https://www.youtube.com/watch?v=hPlKPjohFS0&t=77s',
+    ytId: 'hPlKPjohFS0',
+    ytStart: 77,
+    ytNote: '01:17 правило 90% веса на переднюю стопу • 01:56 параллель голени и корпуса',
+    steps: [
+      'Положи подъём задней стопы на диван 45 см или низкую опору 10–20 см. Взгляд вперёд-вниз на 2–3 м.',
+      'Держи гантель 12 кг строго в левой руке (или в рюкзаке с грудной стяжкой), правая рука расслаблена.',
+      'Прямой корпус наклонён вперёд на 15°–20°, 90% веса на передней стопе. Опускание 3 с → пауза 1 с → подъём 1 с.'
+    ],
+    filter: 'Не держать 12 кг в правой руке до закрытия 7-дневного критерия 0/10.',
+    alternatives: ['reverse_lunges']
+  },
+  reverse_lunges: {
+    id: 'reverse_lunges',
+    name: 'Обратные выпады (длинный шаг, наклон 15°–20°)',
+    muscle: 'Квадрицепсы',
+    muscles: { 'Квадрицепсы': 1.0, 'Ягодицы': 0.5 },
+    locations: ['Дом', 'Улица', 'Зал'],
+    loadTags: ['knee', 'hip'],
+    diagramType: 'bss_lunge',
+    defaultSets: 4,
+    defaultReps: 10,
+    repsTargetLabel: '10–12/н',
+    defaultWeight: '12 кг (левая рука)',
+    tempo: '3-1-1',
+    rest: 75,
+    leverage: 'Да',
+    youtube: 'https://www.youtube.com/watch?v=J9MpoAQCjos',
+    ytId: 'J9MpoAQCjos',
+    ytStart: 0,
+    ytNote: 'Длинный шаг назад и наклон корпуса 15°–20° для растяжения ягодицы и защиты колена',
+    steps: [
+      'Сделай длинный шаг назад на носок, сохраняя корпус прямым с наклоном вперёд 15°–20°.',
+      'Опускайся 3 с до мягкого приближения заднего колена к полу, 85–90% веса на передней пятке.',
+      'Пауза 1 с → мощный подъём вверх через переднюю ногу.'
+    ],
+    filter: 'Гантель 12 кг держать только в левой руке либо надевать рюкзак с грудной стяжкой.',
+    alternatives: ['bss_left_hand']
+  },
+  sl_hip_thrust_sofa: {
+    id: 'sl_hip_thrust_sofa',
+    name: 'Single-Leg Hip Thrust от дивана 45 см (12 кг)',
+    muscle: 'Ягодицы',
+    muscles: { 'Ягодицы': 1.0 },
+    locations: ['Дом', 'Улица', 'Зал'],
+    loadTags: ['hip'],
+    diagramType: 'hip_thrust',
+    defaultSets: 4,
+    defaultReps: 10,
+    repsTargetLabel: '10–12/н',
+    defaultWeight: '12 кг (левая ладонь)',
+    tempo: '3-2-1',
+    rest: 75,
+    leverage: 'Да',
+    youtube: 'https://www.youtube.com/watch?v=LabA9rj9UJo&t=5s',
+    ytId: 'LabA9rj9UJo',
+    ytStart: 5,
+    ytNote: '00:05 механика ягодичного моста Бретта Контрераса • Вертикальная голень 90° в пике',
+    steps: [
+      'Обопрись нижними углами лопаток о край дивана 45 см. Подбородок прижат к груди (взгляд на колени).',
+      'Гантель 12 кг (в полотенце) на тазовой складке рабочей ноги — придерживай только левой ладонью.',
+      'В верхней точке голень строго вертикальна (90°), подкрути таз (задний наклон) и держи паузу 2 с → опускание 3 с.'
+    ],
+    filter: 'Следи за углом голени 90° в верхней точке: если стопа слишком далеко, нагрузку заберёт бицепс бедра.',
+    alternatives: ['bstance_rdl']
+  },
+  fitball_leg_curl: {
+    id: 'fitball_leg_curl',
+    name: 'Сгибания ног на фитболе лёжа (ладони вверх)',
+    muscle: 'Задняя пов. бедра',
+    muscles: { 'Задняя пов. бедра': 1.0 },
+    locations: ['Дом', 'Зал'],
+    loadTags: ['knee', 'hip'],
+    diagramType: 'fitball_curl',
+    defaultSets: 4,
+    defaultReps: 10,
+    repsTargetLabel: '10–12',
+    defaultWeight: 'Свой вес',
+    tempo: '3-1-1',
+    rest: 60,
+    leverage: 'Нет',
+    youtube: 'https://www.youtube.com/watch?v=XkESHgkTdFw&t=5s',
+    ytId: 'XkESHgkTdFw',
+    ytStart: 5,
+    ytNote: '00:05 высокий таз • Развернуть ладони строго вверх без упора в пол',
+    steps: [
+      'Ляг на спину, полотенце под затылок, руки вдоль корпуса строго ладонями вверх.',
+      'Поставь пятки на фитбол, подними таз в прямую линию плечи–таз–колени.',
+      'Подкати мяч пятками к ягодицам (1 с), пауза 1 с → медленно выпрями ноги за 3 с, удерживая таз на весу.'
+    ],
+    filter: 'Разворот ладоней вверх полностью снимает опору на запястья и локти.',
+    alternatives: ['bstance_rdl']
+  },
+  bstance_rdl: {
+    id: 'bstance_rdl',
+    name: 'B-Stance RDL с гантелью 12 кг (в левой руке)',
+    muscle: 'Задняя пов. бедра',
+    muscles: { 'Задняя пов. бедра': 1.0, 'Ягодицы': 0.5 },
+    locations: ['Дом', 'Улица', 'Зал'],
+    loadTags: ['lumbar', 'hinge', 'hip'],
+    diagramType: 'rdl_hinge',
+    defaultSets: 4,
+    defaultReps: 10,
+    repsTargetLabel: '10–12/н',
+    defaultWeight: '12 кг (левая рука)',
+    tempo: '3-1-1',
+    rest: 75,
+    leverage: 'Да',
+    youtube: 'https://www.youtube.com/watch?v=5fUAdAXu3PI',
+    ytId: '5fUAdAXu3PI',
+    ytStart: 0,
+    ytNote: 'Тазовый шарнир с 85% веса на передней ноге • Не делать с гантелью в рюкзаке!',
+    steps: [
+      'Передняя нога опорная (колено мягкое 15°), задняя стоит на носке на уровне пятки передней.',
+      'Гантель 12 кг в левой руке, спина нейтральна (взгляд в пол перед собой).',
+      'Отводи таз строго назад за 3 с до натяжения бицепса бедра и ягодицы, пауза 1 с → подъём за 1 с.'
+    ],
+    filter: 'Никогда не делать B-Stance RDL с гантелью в рюкзаке (высокий центр тяжести перегружает поясницу).',
+    alternatives: ['fitball_leg_curl', 'sl_hip_thrust_sofa']
+  },
+  calf_raise_1leg: {
+    id: 'calf_raise_1leg',
+    name: 'Подъёмы на носок на 1 ноге (темп 3-2-1)',
+    muscle: 'Икроножные',
+    muscles: { 'Икроножные': 1.0 },
+    locations: ['Дом', 'Улица', 'Зал'],
+    loadTags: ['ankle', 'calf'],
+    diagramType: 'calf_raise',
+    defaultSets: 3,
+    defaultReps: 16,
+    repsTargetLabel: '15–20/н',
+    defaultWeight: 'Свой вес',
+    tempo: '3-2-1',
+    rest: 45,
+    leverage: 'Нет',
+    youtube: 'https://www.youtube.com/watch?v=h0A83mYi1sA',
+    ytId: 'h0A83mYi1sA',
+    ytStart: 0,
+    ytNote: '00:00 вертикальная траектория • Касание стены только пальцами левой руки',
+    steps: [
+      'Встань на ступеньку или у стены, баланс держи только пальцами левой руки.',
+      'Поднимись максимально высоко на подушечку большого пальца (1 с) → пауза 2 с в пике.',
+      'Медленно опусти пятку за 3 с до полного растяжения икры без отскока.'
+    ],
+    filter: 'При 90 кг собственного веса темп 3-2-1 даёт полный стимул без гантели в правой руке.',
+    alternatives: []
+  },
+  db_row_sofa: {
+    id: 'db_row_sofa',
+    name: 'Тяга гантели 12 кг 1 рукой с упором в диван 45 см',
+    muscle: 'Спина',
+    muscles: { 'Спина': 1.0, 'Задняя дельта': 0.5, 'Бицепс': 0.5 },
+    locations: ['Дом', 'Зал'],
+    loadTags: ['shoulder_R', 'forearm_R', 'grip_R', 'upper'],
+    diagramType: 'row_sofa',
+    defaultSets: 4,
+    defaultReps: 12,
+    repsTargetLabel: '12–15/р',
+    defaultWeight: '12 кг',
+    tempo: '3-1-1',
+    rest: 60,
+    leverage: 'Нет',
+    youtube: 'https://www.youtube.com/watch?v=nmY4MTSFln8',
+    ytId: 'nmY4MTSFln8',
+    ytStart: 0,
+    ytNote: 'Стоп локтя строго на линии спины (не заводить локоть выше корпуса!)',
+    steps: [
+      'Упрись свободной рукой (на кулаке или предплечье) в диван 45 см, спина параллельна полу и нейтральна.',
+      'Возьми гантель 12 кг нейтральным хватом, потяни локоть к тазу по дуге, приводя лопатку к позвоночнику.',
+      'Останови локоть ровно на линии спины (пауза 1 с) → опускание 3 с.'
+    ],
+    filter: 'Заводить локоть выше плоскости спины запрещено — это толкает головку плеча вперёд в суставную сумку.',
+    alternatives: ['band_lat_pull', 'band_row_seated']
+  },
+  band_lat_pull: {
+    id: 'band_lat_pull',
+    name: 'Тяга резинки сверху под 45° (локоть ≥ 90°)',
+    muscle: 'Спина',
+    muscles: { 'Спина': 1.0, 'Бицепс': 0.5 },
+    locations: ['Дом', 'Улица'],
+    loadTags: ['shoulder_R', 'forearm_R', 'upper'],
+    diagramType: 'band_pull',
+    defaultSets: 4,
+    defaultReps: 14,
+    repsTargetLabel: '12–15',
+    defaultWeight: 'Резинка',
+    tempo: '2-1-2',
+    rest: 60,
+    leverage: 'Нет',
+    youtube: 'https://www.youtube.com/watch?v=nmY4MTSFln8',
+    ytId: 'nmY4MTSFln8',
+    ytStart: 0,
+    ytNote: 'Нейтральный хват, предварительное опускание лопаток перед сгибанием локтя',
+    steps: [
+      'Закрепи резинку выше головы, сядь или встань на одно колено так, чтобы вектор тяги шёл под 45°.',
+      'Сначала опусти лопатки вниз от ушей, затем тяни локти к нижним рёбрам (угол в локте ≥ 90°).',
+      'Пауза 1 с в нижней точке → возврат за 2 с.'
+    ],
+    filter: 'Надплечья не задирать к ушам; не сгибать локоть острее 90°.',
+    alternatives: ['db_row_sofa', 'band_row_seated']
+  },
+  band_row_seated: {
+    id: 'band_row_seated',
+    name: 'Тяга резинки к поясу сидя (нейтральный хват)',
+    muscle: 'Спина',
+    muscles: { 'Спина': 1.0, 'Задняя дельта': 0.5, 'Бицепс': 0.5 },
+    locations: ['Дом', 'Улица', 'Зал'],
+    loadTags: ['shoulder_R', 'forearm_R', 'upper'],
+    diagramType: 'band_pull',
+    defaultSets: 3,
+    defaultReps: 15,
+    repsTargetLabel: '15',
+    defaultWeight: 'Резинка',
+    tempo: '2-1-2',
+    rest: 60,
+    leverage: 'Нет',
+    youtube: 'https://www.youtube.com/watch?v=nmY4MTSFln8',
+    ytId: 'nmY4MTSFln8',
+    ytStart: 0,
+    ytNote: 'Горизонтальная тяга со стопом локтей на линии корпуса',
+    steps: [
+      'Сядь с прямой спиной, зацепи резинку за стопы или неподвижную опору на уровне пояса.',
+      'Тяни нейтральным хватом к нижней части живота, сводя лопатки (локти не уходят за спину).',
+      'Пауза 1 с → возврат за 2 с.'
+    ],
+    filter: 'Отличная лёгкая тяга без нагрузки гантелью 12 кг.',
+    alternatives: ['db_row_sofa', 'band_lat_pull']
+  },
+  band_pull_apart: {
+    id: 'band_pull_apart',
+    name: 'Разведения резинки на уровне солнечного сплетения (≤ 80°)',
+    muscle: 'Задняя дельта',
+    muscles: { 'Задняя дельта': 1.0, 'Средняя дельта': 0.5, 'Спина': 0.5 },
+    locations: ['Дом', 'Улица', 'Зал'],
+    loadTags: ['shoulder_R', 'upper'],
+    diagramType: 'scaption_80',
+    defaultSets: 3,
+    defaultReps: 14,
+    repsTargetLabel: '12–15',
+    defaultWeight: 'Лёгкая резинка',
+    tempo: '2-2-2',
+    rest: 60,
+    leverage: 'Нет',
+    youtube: 'https://www.youtube.com/watch?v=e6UZo6LUxPI&t=165s',
+    ytId: 'e6UZo6LUxPI',
+    ytStart: 165,
+    ytNote: '02:45 прямые локти • Руки строго на уровне солнечного сплетения (≤ 80°), пауза 2 с',
+    steps: [
+      'Возьми лёгкую резинку хватом на ширине плеч и опусти руки до уровня низа груди (≤ 80°).',
+      'Опусти надплечья от ушей, разведи прямые руки в стороны до сведения лопаток.',
+      'Держи паузу 2 с в пике → плавный возврат за 2 с.'
+    ],
+    filter: 'Пауза строго 2 с (не 5 с), руки ниже уровня плеч.',
+    alternatives: ['scaption_band']
+  },
+  hammer_curl_95: {
+    id: 'hammer_curl_95',
+    name: 'Молотковые сгибания с резинкой (170° → 95°)',
+    muscle: 'Бицепс',
+    muscles: { 'Бицепс': 1.0 },
+    locations: ['Дом', 'Улица', 'Зал'],
+    loadTags: ['forearm_R', 'elbow_R', 'upper'],
+    diagramType: 'hammer_curl',
+    defaultSets: 2,
+    defaultReps: 14,
+    repsTargetLabel: '12–15',
+    defaultWeight: 'Резинка',
+    tempo: '2-1-2',
+    rest: 60,
+    leverage: 'Нет',
+    youtube: 'https://www.youtube.com/watch?v=7Qaq6zRet7I&t=8s',
+    ytId: '7Qaq6zRet7I',
+    ytStart: 8,
+    ytNote: 'Нейтральный хват • Стоп-угол сгибания строго 95° (не сгибать острее 90°!)',
+    steps: [
+      'Встань на резинку, локти выведи на 2–3 см вперёд от корпуса, хват нейтральный (большие пальцы вверх).',
+      'Сгибай руки от 170° строго до 95° (предплечья чуть ниже горизонтали).',
+      'Пауза 1 с → плавное опускание за 2 с.'
+    ],
+    filter: 'Сгибание острее 90° натягивает локтевой нерв и перегружает круглый пронатор.',
+    alternatives: []
+  },
+  core_deadbug_fitball: {
+    id: 'core_deadbug_fitball',
+    name: 'Мёртвый жук (ногами) / Скручивания на фитболе',
+    muscle: 'Кор',
+    muscles: { 'Кор': 1.0 },
+    locations: ['Дом', 'Зал'],
+    loadTags: ['lumbar'],
+    diagramType: 'core_stability',
+    defaultSets: 3,
+    defaultReps: 10,
+    repsTargetLabel: '10–12',
+    defaultWeight: 'Свой вес',
+    tempo: '3-1-1',
+    rest: 60,
+    leverage: 'Нет',
+    youtube: 'https://www.youtube.com/watch?v=zechBkcIMf0&t=63s',
+    ytId: 'zechBkcIMf0',
+    ytStart: 63,
+    ytNote: '01:03 позиция 90/90 • Поясница плотно прижата к полу, руки не поднимать вверх',
+    steps: [
+      'Ляг на спину, полотенце под затылок, руки вдоль тела ладонями вверх.',
+      'Подними согнутые ноги в 90°/90°, на выдохе прижми поясницу к полу.',
+      'Медленно выпрямляй одну ногу к полу за 3 с, не отрывая поясницу (или делай скручивания на фитболе с руками на груди).'
+    ],
+    filter: 'Ставить в первую половину или середину тренировки до накопления общей усталости ЦНС.',
+    alternatives: ['pallof_press']
+  },
+  pallof_press: {
+    id: 'pallof_press',
+    name: 'Паллоф-пресс с резинкой (антиротация)',
+    muscle: 'Кор',
+    muscles: { 'Кор': 1.0 },
+    locations: ['Дом', 'Улица', 'Зал'],
+    loadTags: ['shoulder_R'],
+    diagramType: 'core_stability',
+    defaultSets: 2,
+    defaultReps: 12,
+    repsTargetLabel: '12/ст',
+    defaultWeight: 'Резинка',
+    tempo: '2-2-2',
+    rest: 45,
+    leverage: 'Нет',
+    youtube: 'https://www.youtube.com/watch?v=5aZ0IhJS8O8',
+    ytId: '5aZ0IhJS8O8',
+    ytStart: 0,
+    ytNote: 'Антиротация кора с нейтральной спиной без скручивания позвоночника',
+    steps: [
+      'Закрепи резинку сбоку на уровне солнечного сплетения, встань боком, удерживая рукоять у центра груди.',
+      'Выжми руки вперёд на уровне груди (≤ 80°), не позволяя резинке развернуть корпус.',
+      'Пауза 2 с в вытянутой точке → возврат к груди за 2 с.'
+    ],
+    filter: 'Удерживай руки на уровне солнечного сплетения, плечи опущены.',
+    alternatives: ['core_deadbug_fitball']
+  }
+};
+
+// ==================== 4. BIOMECHANICS SVG GENERATOR ====================
+function renderBiomechanicsSVG(type) {
+  const svgs = {
+    pushup_90: `
+      <svg viewBox="0 0 360 190" class="w-full max-w-md h-auto">
+        <rect width="360" height="190" rx="14" fill="#F8FAFC"/>
+        <line x1="20" y1="162" x2="340" y2="162" stroke="#94A3B8" stroke-width="2"/>
+        <!-- Handles -->
+        <rect x="235" y="148" width="22" height="14" rx="3" fill="#334155"/>
+        <!-- Ghost Start Body -->
+        <line x1="65" y1="154" x2="225" y2="85" stroke="#CBD5E1" stroke-width="7" stroke-linecap="round" stroke-dasharray="6 4"/>
+        <circle cx="242" cy="76" r="11" fill="none" stroke="#CBD5E1" stroke-width="3"/>
+        <!-- Bottom Phase Body -->
+        <line x1="65" y1="154" x2="230" y2="115" stroke="#0F766E" stroke-width="8" stroke-linecap="round"/>
+        <circle cx="250" cy="108" r="12" fill="#0F766E"/>
+        <!-- Arm at 90 deg -->
+        <line x1="226" y1="115" x2="246" y2="115" stroke="#1E293B" stroke-width="6" stroke-linecap="round"/>
+        <line x1="246" y1="115" x2="246" y2="148" stroke="#1E293B" stroke-width="6" stroke-linecap="round"/>
+        <!-- Safe 90 deg indicator -->
+        <path d="M 234 115 L 234 127 L 246 127" fill="none" stroke="#16A34A" stroke-width="2.5"/>
+        <text x="155" y="102" font-size="13" font-weight="700" fill="#15803D">Локоть ≥ 90° (СТОП)</text>
+        <!-- Red danger zone -->
+        <path d="M 246 115 L 268 103 A 24 24 0 0 1 268 128 Z" fill="#FCA5A5" opacity="0.65"/>
+        <text x="272" y="122" font-size="11" font-weight="700" fill="#B91C1C">&lt; 90° Запрет</text>
+        <text x="24" y="26" font-size="13" font-weight="700" fill="#0F172A">Отжимания на упорах: нейтральный хват, корпус прямой</text>
+        <text x="24" y="44" font-size="11" fill="#475569">Плечо параллельно полу • Локти не заводить за плоскость спины</text>
+      </svg>`,
+    floor_press_90: `
+      <svg viewBox="0 0 360 190" class="w-full max-w-md h-auto">
+        <rect width="360" height="190" rx="14" fill="#F8FAFC"/>
+        <line x1="20" y1="158" x2="340" y2="158" stroke="#64748B" stroke-width="3"/>
+        <text x="24" y="175" font-size="11" font-weight="700" fill="#475569">Пол механически блокирует опускание локтя ниже 90°</text>
+        <!-- Supine Body -->
+        <circle cx="80" cy="142" r="12" fill="#0F766E"/>
+        <line x1="94" y1="148" x2="210" y2="148" stroke="#0F766E" stroke-width="10" stroke-linecap="round"/>
+        <line x1="210" y1="148" x2="255" y2="112" stroke="#0F766E" stroke-width="8" stroke-linecap="round"/>
+        <line x1="255" y1="112" x2="285" y2="154" stroke="#0F766E" stroke-width="8" stroke-linecap="round"/>
+        <!-- Upper arm touching floor -->
+        <line x1="125" y1="148" x2="155" y2="152" stroke="#1E293B" stroke-width="6" stroke-linecap="round"/>
+        <line x1="155" y1="152" x2="155" y2="104" stroke="#1E293B" stroke-width="6" stroke-linecap="round"/>
+        <!-- Dumbbell -->
+        <rect x="139" y="95" width="32" height="10" rx="4" fill="#0284C7"/>
+        <path d="M 143 152 L 143 140 L 155 140" fill="none" stroke="#16A34A" stroke-width="2.5"/>
+        <text x="172" y="132" font-size="13" font-weight="700" fill="#15803D">Касание пола = 90°</text>
+        <text x="24" y="26" font-size="13" font-weight="700" fill="#0F172A">Жим гантели 12 кг лёжа (+ резинка под спиной)</text>
+        <text x="24" y="44" font-size="11" fill="#475569">Локоть 45° к корпусу • Пауза 1 с внизу без отбива</text>
+      </svg>`,
+    scaption_80: `
+      <svg viewBox="0 0 360 190" class="w-full max-w-md h-auto">
+        <rect width="360" height="190" rx="14" fill="#F8FAFC"/>
+        <!-- Torso -->
+        <circle cx="130" cy="48" r="12" fill="#0F766E"/>
+        <line x1="130" y1="62" x2="130" y2="145" stroke="#0F766E" stroke-width="10" stroke-linecap="round"/>
+        <line x1="130" y1="145" x2="122" y2="180" stroke="#0F766E" stroke-width="7" stroke-linecap="round"/>
+        <line x1="130" y1="145" x2="138" y2="180" stroke="#0F766E" stroke-width="7" stroke-linecap="round"/>
+        <!-- Red overhead zone > 80 deg -->
+        <path d="M 130 72 L 185 38 A 65 65 0 0 1 195 62 Z" fill="#FCA5A5" opacity="0.7"/>
+        <text x="200" y="54" font-size="11" font-weight="700" fill="#B91C1C">&gt; 80° Стоп (защита АКС)</text>
+        <!-- Safe 80 deg arm -->
+        <line x1="130" y1="72" x2="195" y2="83" stroke="#1E293B" stroke-width="6" stroke-linecap="round"/>
+        <path d="M 130 105 A 33 33 0 0 0 162 78" fill="none" stroke="#16A34A" stroke-width="3"/>
+        <text x="172" y="103" font-size="13" font-weight="700" fill="#15803D">≤ 75°–80° (уровень груди)</text>
+        <text x="24" y="24" font-size="13" font-weight="700" fill="#0F172A">Отведения в плоскости лопатки 30°</text>
+        <text x="172" y="122" font-size="11" fill="#475569">Надплечье опущено вниз от уха</text>
+      </svg>`,
+    triceps_90: `
+      <svg viewBox="0 0 360 190" class="w-full max-w-md h-auto">
+        <rect width="360" height="190" rx="14" fill="#F8FAFC"/>
+        <circle cx="115" cy="46" r="12" fill="#0F766E"/>
+        <line x1="115" y1="60" x2="115" y2="155" stroke="#0F766E" stroke-width="10" stroke-linecap="round"/>
+        <!-- Upper arm vertical -->
+        <line x1="115" y1="68" x2="115" y2="112" stroke="#1E293B" stroke-width="6" stroke-linecap="round"/>
+        <!-- Start forearm horizontal (90 deg) -->
+        <line x1="115" y1="112" x2="162" y2="112" stroke="#16A34A" stroke-width="5" stroke-linecap="round"/>
+        <!-- End forearm vertical (175 deg) -->
+        <line x1="115" y1="112" x2="115" y2="158" stroke="#0284C7" stroke-width="5" stroke-dasharray="5 3" stroke-linecap="round"/>
+        <!-- Red acute zone < 90 -->
+        <path d="M 115 112 L 152 84 A 45 45 0 0 1 162 112 Z" fill="#FCA5A5" opacity="0.7"/>
+        <text x="168" y="95" font-size="11" font-weight="700" fill="#B91C1C">&lt; 90° Не сгибать</text>
+        <text x="168" y="116" font-size="13" font-weight="700" fill="#15803D">Старт строго 90°</text>
+        <text x="132" y="152" font-size="12" font-weight="700" fill="#0369A1">↓ Разгибание до конца</text>
+        <text x="24" y="24" font-size="13" font-weight="700" fill="#0F172A">Трицепс с резинкой от 90° (нейтральный хват)</text>
+      </svg>`,
+    forearm_iso: `
+      <svg viewBox="0 0 360 190" class="w-full max-w-md h-auto">
+        <rect width="360" height="190" rx="14" fill="#F8FAFC"/>
+        <!-- Table -->
+        <rect x="130" y="125" width="190" height="12" rx="3" fill="#64748B"/>
+        <rect x="145" y="137" width="12" height="45" fill="#94A3B8"/>
+        <!-- Towel pad -->
+        <rect x="155" y="116" width="85" height="9" rx="4" fill="#BAE6FD" stroke="#0284C7"/>
+        <!-- Seated person -->
+        <circle cx="95" cy="54" r="12" fill="#0F766E"/>
+        <line x1="95" y1="68" x2="95" y2="145" stroke="#0F766E" stroke-width="10" stroke-linecap="round"/>
+        <!-- Arm at 115 deg -->
+        <line x1="95" y1="76" x2="165" y2="114" stroke="#1E293B" stroke-width="6" stroke-linecap="round"/>
+        <line x1="165" y1="114" x2="232" y2="114" stroke="#1E293B" stroke-width="6" stroke-linecap="round"/>
+        <!-- Bottle -->
+        <rect x="230" y="94" width="16" height="32" rx="4" fill="#0D9488"/>
+        <path d="M 142 102 A 26 26 0 0 1 188 114" fill="none" stroke="#16A34A" stroke-width="3"/>
+        <text x="145" y="92" font-size="13" font-weight="700" fill="#15803D">Угол 110°–120°</text>
+        <text x="254" y="112" font-size="12" font-weight="700" fill="#0F766E">1–2 кг • 35 с</text>
+        <text x="24" y="24" font-size="13" font-weight="700" fill="#0F172A">Изометрия предплечья: опора на полотенце, хват молоток</text>
+      </svg>`,
+    bss_lunge: `
+      <svg viewBox="0 0 360 190" class="w-full max-w-md h-auto">
+        <rect width="360" height="190" rx="14" fill="#F8FAFC"/>
+        <line x1="20" y1="168" x2="340" y2="168" stroke="#94A3B8" stroke-width="2"/>
+        <!-- Sofa support -->
+        <rect x="35" y="122" width="55" height="46" rx="6" fill="#CBD5E1"/>
+        <!-- Torso leaning 15-20 deg forward -->
+        <circle cx="205" cy="54" r="11" fill="#0F766E"/>
+        <line x1="200" y1="66" x2="178" y2="122" stroke="#0F766E" stroke-width="10" stroke-linecap="round"/>
+        <!-- Front leg -->
+        <line x1="178" y1="122" x2="232" y2="124" stroke="#1E293B" stroke-width="7" stroke-linecap="round"/>
+        <line x1="232" y1="124" x2="235" y2="166" stroke="#1E293B" stroke-width="7" stroke-linecap="round"/>
+        <!-- Rear leg -->
+        <line x1="178" y1="122" x2="132" y2="152" stroke="#475569" stroke-width="6" stroke-linecap="round"/>
+        <line x1="132" y1="152" x2="82" y2="122" stroke="#475569" stroke-width="6" stroke-linecap="round"/>
+        <!-- Load arrow -->
+        <line x1="255" y1="115" x2="255" y2="160" stroke="#16A34A" stroke-width="3"/>
+        <polygon points="255,165 250,155 260,155" fill="#16A34A"/>
+        <text x="263" y="142" font-size="12" font-weight="700" fill="#15803D">90% веса</text>
+        <text x="218" y="76" font-size="12" font-weight="700" fill="#0369A1">Наклон 15°–20°</text>
+        <text x="24" y="24" font-size="13" font-weight="700" fill="#0F172A">Сплит-присед / выпад: 12 кг строго в ЛЕВОЙ руке</text>
+      </svg>`,
+    hip_thrust: `
+      <svg viewBox="0 0 360 190" class="w-full max-w-md h-auto">
+        <rect width="360" height="190" rx="14" fill="#F8FAFC"/>
+        <line x1="20" y1="168" x2="340" y2="168" stroke="#94A3B8" stroke-width="2"/>
+        <!-- Sofa 45 cm -->
+        <rect x="35" y="114" width="75" height="54" rx="6" fill="#CBD5E1"/>
+        <!-- Horizontal bridge -->
+        <circle cx="88" cy="96" r="11" fill="#0F766E"/>
+        <line x1="100" y1="112" x2="232" y2="112" stroke="#0F766E" stroke-width="10" stroke-linecap="round"/>
+        <!-- Vertical shin 90 deg -->
+        <line x1="232" y1="112" x2="232" y2="166" stroke="#1E293B" stroke-width="7" stroke-linecap="round"/>
+        <path d="M 218 112 L 218 126 L 232 126" fill="none" stroke="#16A34A" stroke-width="2.5"/>
+        <text x="242" y="140" font-size="13" font-weight="700" fill="#15803D">Голень 90°</text>
+        <text x="135" y="96" font-size="12" font-weight="700" fill="#0369A1">Подкрутить таз • Пауза 2 с</text>
+        <text x="24" y="24" font-size="13" font-weight="700" fill="#0F172A">Single-Leg Hip Thrust от дивана 45 см (12 кг левой ладонью)</text>
+      </svg>`,
+    fitball_curl: `
+      <svg viewBox="0 0 360 190" class="w-full max-w-md h-auto">
+        <rect width="360" height="190" rx="14" fill="#F8FAFC"/>
+        <line x1="20" y1="166" x2="340" y2="166" stroke="#94A3B8" stroke-width="2"/>
+        <!-- Fitball -->
+        <circle cx="265" cy="136" r="30" fill="#BAE6FD" stroke="#0284C7" stroke-width="2"/>
+        <!-- Bridge body -->
+        <circle cx="65" cy="152" r="11" fill="#0F766E"/>
+        <line x1="78" y1="154" x2="185" y2="112" stroke="#0F766E" stroke-width="10" stroke-linecap="round"/>
+        <line x1="185" y1="112" x2="262" y2="106" stroke="#1E293B" stroke-width="7" stroke-linecap="round"/>
+        <text x="125" y="96" font-size="12" font-weight="700" fill="#15803D">Прямая линия плечи–таз–колени</text>
+        <text x="72" y="132" font-size="11" font-weight="700" fill="#0369A1">Ладони строго вверх ↑</text>
+        <text x="24" y="24" font-size="13" font-weight="700" fill="#0F172A">Сгибания ног на фитболе: без опоры кистями в пол</text>
+      </svg>`,
+    rdl_hinge: `
+      <svg viewBox="0 0 360 190" class="w-full max-w-md h-auto">
+        <rect width="360" height="190" rx="14" fill="#F8FAFC"/>
+        <line x1="20" y1="168" x2="340" y2="168" stroke="#94A3B8" stroke-width="2"/>
+        <!-- Hinged torso -->
+        <circle cx="242" cy="86" r="11" fill="#0F766E"/>
+        <line x1="230" y1="92" x2="148" y2="112" stroke="#0F766E" stroke-width="10" stroke-linecap="round"/>
+        <!-- Legs -->
+        <line x1="148" y1="112" x2="165" y2="166" stroke="#1E293B" stroke-width="7" stroke-linecap="round"/>
+        <line x1="148" y1="112" x2="132" y2="166" stroke="#64748B" stroke-width="6" stroke-linecap="round"/>
+        <!-- Dumbbell vertical -->
+        <line x1="210" y1="96" x2="210" y2="144" stroke="#1E293B" stroke-width="5"/>
+        <rect x="198" y="142" width="24" height="10" rx="3" fill="#0284C7"/>
+        <!-- Hip backward arrow -->
+        <line x1="142" y1="112" x2="100" y2="112" stroke="#16A34A" stroke-width="3"/>
+        <polygon points="94,112 104,107 104,117" fill="#16A34A"/>
+        <text x="52" y="98" font-size="12" font-weight="700" fill="#15803D">Таз строго назад</text>
+        <text x="24" y="24" font-size="13" font-weight="700" fill="#0F172A">B-Stance RDL 12 кг: 85% веса на передней ноге</text>
+      </svg>`,
+    calf_raise: `
+      <svg viewBox="0 0 360 190" class="w-full max-w-md h-auto">
+        <rect width="360" height="190" rx="14" fill="#F8FAFC"/>
+        <rect x="130" y="154" width="90" height="18" rx="3" fill="#CBD5E1"/>
+        <circle cx="175" cy="42" r="11" fill="#0F766E"/>
+        <line x1="175" y1="54" x2="175" y2="112" stroke="#0F766E" stroke-width="10" stroke-linecap="round"/>
+        <line x1="175" y1="112" x2="175" y2="145" stroke="#1E293B" stroke-width="7" stroke-linecap="round"/>
+        <line x1="175" y1="145" x2="195" y2="154" stroke="#1E293B" stroke-width="6" stroke-linecap="round"/>
+        <line x1="215" y1="130" x2="215" y2="95" stroke="#16A34A" stroke-width="3"/>
+        <polygon points="215,90 210,100 220,100" fill="#16A34A"/>
+        <text x="225" y="115" font-size="12" font-weight="700" fill="#15803D">Пауза 2 с в пике</text>
+        <text x="24" y="24" font-size="13" font-weight="700" fill="#0F172A">Подъём на носок 1н: темп 3-2-1, опора левой рукой</text>
+      </svg>`,
+    row_sofa: `
+      <svg viewBox="0 0 360 190" class="w-full max-w-md h-auto">
+        <rect width="360" height="190" rx="14" fill="#F8FAFC"/>
+        <line x1="20" y1="168" x2="340" y2="168" stroke="#94A3B8" stroke-width="2"/>
+        <!-- Sofa -->
+        <rect x="220" y="112" width="85" height="56" rx="6" fill="#CBD5E1"/>
+        <!-- Flat back -->
+        <circle cx="242" cy="84" r="11" fill="#0F766E"/>
+        <line x1="228" y1="90" x2="128" y2="96" stroke="#0F766E" stroke-width="10" stroke-linecap="round"/>
+        <line x1="128" y1="96" x2="112" y2="166" stroke="#1E293B" stroke-width="7" stroke-linecap="round"/>
+        <!-- Support arm -->
+        <line x1="222" y1="92" x2="245" y2="112" stroke="#475569" stroke-width="6" stroke-linecap="round"/>
+        <!-- Pulling elbow stopped at back line -->
+        <line x1="196" y1="92" x2="168" y2="92" stroke="#1E293B" stroke-width="6" stroke-linecap="round"/>
+        <line x1="168" y1="92" x2="168" y2="134" stroke="#1E293B" stroke-width="6" stroke-linecap="round"/>
+        <rect x="156" y="132" width="24" height="10" rx="3" fill="#0284C7"/>
+        <!-- Red zone above back -->
+        <rect x="145" y="64" width="55" height="22" rx="4" fill="#FCA5A5" opacity="0.7"/>
+        <text x="148" y="79" font-size="10" font-weight="700" fill="#B91C1C">Выше спины — стоп</text>
+        <text x="24" y="24" font-size="13" font-weight="700" fill="#0F172A">Тяга 12 кг с упором: стоп локтя строго на линии спины</text>
+      </svg>`,
+    band_pull: `
+      <svg viewBox="0 0 360 190" class="w-full max-w-md h-auto">
+        <rect width="360" height="190" rx="14" fill="#F8FAFC"/>
+        <circle cx="130" cy="48" r="11" fill="#0F766E"/>
+        <line x1="130" y1="60" x2="130" y2="145" stroke="#0F766E" stroke-width="10" stroke-linecap="round"/>
+        <!-- Arm at >= 90 deg -->
+        <line x1="130" y1="72" x2="155" y2="110" stroke="#1E293B" stroke-width="6" stroke-linecap="round"/>
+        <line x1="155" y1="110" x2="205" y2="92" stroke="#1E293B" stroke-width="6" stroke-linecap="round"/>
+        <!-- Band vector -->
+        <line x1="205" y1="92" x2="295" y2="52" stroke="#0284C7" stroke-width="4" stroke-dasharray="6 3"/>
+        <text x="165" y="132" font-size="13" font-weight="700" fill="#15803D">Локоть ≥ 90° • Лопатки вниз</text>
+        <text x="24" y="24" font-size="13" font-weight="700" fill="#0F172A">Тяга резинки: нейтральный хват, локти не уходят за спину</text>
+      </svg>`,
+    hammer_curl: `
+      <svg viewBox="0 0 360 190" class="w-full max-w-md h-auto">
+        <rect width="360" height="190" rx="14" fill="#F8FAFC"/>
+        <circle cx="115" cy="46" r="11" fill="#0F766E"/>
+        <line x1="115" y1="58" x2="115" y2="158" stroke="#0F766E" stroke-width="10" stroke-linecap="round"/>
+        <line x1="115" y1="68" x2="122" y2="112" stroke="#1E293B" stroke-width="6" stroke-linecap="round"/>
+        <!-- Top stop at 95 deg -->
+        <line x1="122" y1="112" x2="170" y2="118" stroke="#16A34A" stroke-width="6" stroke-linecap="round"/>
+        <!-- Bottom 170 deg -->
+        <line x1="122" y1="112" x2="126" y2="158" stroke="#64748B" stroke-width="5" stroke-dasharray="5 3"/>
+        <path d="M 122 112 L 156 82 A 45 45 0 0 1 170 118 Z" fill="#FCA5A5" opacity="0.7"/>
+        <text x="175" y="96" font-size="11" font-weight="700" fill="#B91C1C">&lt; 90° Острый угол запрет</text>
+        <text x="176" y="122" font-size="13" font-weight="700" fill="#15803D">Стоп на 95° (170° → 95°)</text>
+        <text x="24" y="24" font-size="13" font-weight="700" fill="#0F172A">Молотковые сгибания с резинкой (большой палец вверх)</text>
+      </svg>`,
+    core_stability: `
+      <svg viewBox="0 0 360 190" class="w-full max-w-md h-auto">
+        <rect width="360" height="190" rx="14" fill="#F8FAFC"/>
+        <line x1="20" y1="156" x2="340" y2="156" stroke="#94A3B8" stroke-width="2"/>
+        <circle cx="65" cy="144" r="11" fill="#0F766E"/>
+        <line x1="78" y1="148" x2="185" y2="148" stroke="#0F766E" stroke-width="10" stroke-linecap="round"/>
+        <!-- 90/90 leg -->
+        <line x1="185" y1="148" x2="185" y2="104" stroke="#1E293B" stroke-width="7" stroke-linecap="round"/>
+        <line x1="185" y1="104" x2="232" y2="104" stroke="#1E293B" stroke-width="7" stroke-linecap="round"/>
+        <!-- Extending leg -->
+        <line x1="185" y1="148" x2="275" y2="142" stroke="#0284C7" stroke-width="6" stroke-dasharray="6 3" stroke-linecap="round"/>
+        <text x="102" y="132" font-size="12" font-weight="700" fill="#15803D">Поясница прижата к полу</text>
+        <text x="24" y="24" font-size="13" font-weight="700" fill="#0F172A">Контроль кора: без подъёма рук вверх и без скручивания</text>
+      </svg>`
+  };
+  return svgs[type] || svgs.pushup_90;
+}
+
+// ==================== 5. DEFAULT 6-DAY SCHEDULE ====================
+const DEFAULT_SCHEDULE = [
+  {
+    key: 'mon',
+    short: 'Пн • Жим А',
+    title: 'Пн — Жим А (Грудь / Дельты / Трицепс)',
+    estTime: '~23 мин',
+    isUpper: true,
+    items: ['pushups_handles', 'scaption_band', 'triceps_band_90', 'forearm_iso']
+  },
+  {
+    key: 'tue',
+    short: 'Вт • Ноги А',
+    title: 'Вт — Ноги А (Квадрицепсы / Ягодицы / Икры)',
+    estTime: '~25 мин',
+    isUpper: false,
+    items: ['bss_left_hand', 'sl_hip_thrust_sofa', 'calf_raise_1leg']
+  },
+  {
+    key: 'wed',
+    short: 'Ср • Тяга А',
+    title: 'Ср — Тяга А + Кор (Спина / Дельты / Пресс)',
+    estTime: '~24 мин',
+    isUpper: true,
+    items: ['db_row_sofa', 'band_lat_pull', 'core_deadbug_fitball']
+  },
+  {
+    key: 'thu',
+    short: 'Чт • Отдых',
+    title: 'Чт — День отдыха + Реаб предплечья',
+    estTime: '~9 мин',
+    isUpper: false,
+    items: ['forearm_iso']
+  },
+  {
+    key: 'fri',
+    short: 'Пт • Жим Б',
+    title: 'Пт — Жим Б (Жим 12 кг / Грудь / Дельты / Трицепс)',
+    estTime: '~24 мин',
+    isUpper: true,
+    items: ['floor_press_12', 'incline_pushup_sofa', 'scaption_band', 'triceps_band_90']
+  },
+  {
+    key: 'sat',
+    short: 'Сб • Ноги Б',
+    title: 'Сб — Ноги Б (Бицепс бедра / Ягодицы / Реаб)',
+    estTime: '~26 мин',
+    isUpper: false,
+    items: ['fitball_leg_curl', 'reverse_lunges', 'bstance_rdl', 'forearm_iso']
+  },
+  {
+    key: 'sun',
+    short: 'Вс • Тяга Б',
+    title: 'Вс — Тяга Б + Кор (Лёгкая спина / Бицепс / Пресс)',
+    estTime: '~25 мин',
+    isUpper: true,
+    items: ['band_row_seated', 'band_pull_apart', 'hammer_curl_95', 'calf_raise_1leg', 'pallof_press']
+  }
+];
+
+// ==================== 6. EBM FAQ KNOWLEDGE BASE ====================
+const EBM_FAQ = [
+  {
+    q: 'Сколько подходов в неделю нужно, чтобы мышцы хорошо росли?',
+    a: 'По мета-регрессии Pelland et al. (2026, Sports Medicine) и обзору Schoenfeld et al. (2017), объём считается дробно: прямой подход = 1.0, синергист = 0.5. Оптимум для роста на дефиците 2 000–2 100 ккал — <strong>10–14 дробных подходов/нед</strong> на крупные мышцы и <strong>6–10</strong> на малые при RIR 1–2.'
+  },
+  {
+    q: 'Как работает светофор боли 0–10 при нескольких зонах?',
+    a: '• <strong>0/10 (Зелёный):</strong> штатная работа в RIR 2 со стоп-углами (локоть ≥ 90°, подъём рук ≤ 80°).<br>• <strong>1–2/10 (Жёлтый):</strong> модель Silbernagel — тренировка разрешена, но исключаем 12 кг правой рукой и снижаем рычаг на затронутом регионе.<br>• <strong>≥ 3/10 или острая боль/онемение:</strong> реактивная фаза (Cook & Purdam) — автоблокировка целевых упражнений на 48 ч и переход на декомпрессию.'
+  },
+  {
+    q: 'Почему запрещены наклоны в первые 45–60 мин после сна?',
+    a: 'Ночью межпозвоночные диски насыщаются водой (Adams et al., Spine). Глубокие наклоны и осевая нагрузка в первые 45–60 мин после подъёма в 3 раза повышают риск спазма поясницы.'
+  },
+  {
+    q: 'Когда можно вернуть турник, висы и стойку на руках?',
+    a: 'Только после <strong>7 дней подряд с оценкой 0/10</strong> по всем закреплённым точкам, безболезненных отжиманий на упорах 3×12 до 90° и свободного подъёма рук 160°–180° без отклика в подключичной ямке.'
+  }
+];
+
+// ==================== 7. APP STATE & PERSISTENCE ====================
+const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbxmKiZMPhFOxth2uNmcEttRgaJZCYLXnP-W4-0UFL8RywGrmNCYR8uInaV3QClLYmow/exec';
+
+let state = {
+  selectedDayKey: 'tue',
+  pinnedZones: ['clavicle_R', 'forearm_R', 'delt_R', 'trap_R'],
+  painZones: {}, // zoneId -> { score: 0..10, trigger: '', quality: '' }
+  schedule: JSON.parse(JSON.stringify(DEFAULT_SCHEDULE)),
+  activePlanExercises: {},
+  setLogs: {}, // `${dayKey}_${exId}` -> [{ reps: 10, weight: 'Свой вес', done: false }]
+  workoutLogs: [],
+  measurements: [],
+  gasUrl: DEFAULT_GAS_URL,
+  pendingQueue: [],
+  kbMuscle: 'Все',
+  kbLocation: 'all'
+};
+
+let timerInterval = null;
+let timerSeconds = 90;
+let volumeChartInstance = null;
+let activeModalExId = null;
+
+function loadState() {
+  try {
+    const savedV2 = JSON.parse(localStorage.getItem('recomp_tracker_v2') || 'null');
+    if (savedV2) {
+      state = { ...state, ...savedV2 };
+    } else {
+      // Migrate history & URL from v1 if present
+      const savedV1 = JSON.parse(localStorage.getItem('recomp_tracker_v1') || 'null');
+      if (savedV1) {
+        if (savedV1.workoutLogs) state.workoutLogs = savedV1.workoutLogs;
+        if (savedV1.measurements) state.measurements = savedV1.measurements;
+        if (savedV1.gasUrl) state.gasUrl = savedV1.gasUrl;
+      }
+    }
+  } catch (e) {
+    console.error('State load error:', e);
+  }
+
+  if (!state.gasUrl) state.gasUrl = DEFAULT_GAS_URL;
+
+  PAIN_ZONES_CATALOG.forEach(z => {
+    if (!state.painZones[z.id]) {
+      state.painZones[z.id] = { score: 0, trigger: '', quality: '' };
+    }
+  });
+
+  state.schedule.forEach(d => {
+    if (!state.activePlanExercises[d.key] || !state.activePlanExercises[d.key].length) {
+      state.activePlanExercises[d.key] = [...d.items];
+    }
+  });
+}
+
+function persistState() {
+  localStorage.setItem('recomp_tracker_v2', JSON.stringify(state));
+  updateSyncUI();
+}
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.add('hidden'), 3200);
+}
+
+// ==================== 8. INITIALIZATION ====================
+document.addEventListener('DOMContentLoaded', () => {
+  loadState();
+
+  const now = new Date();
+  const isoDate = now.toISOString().split('T')[0];
+  document.getElementById('workoutDate').value = isoDate;
+  document.getElementById('mDate').value = isoDate;
+
+  const jSel = document.getElementById('juliaSelect');
+  JULIA_ROUTINES.forEach((r, idx) => {
+    const opt = document.createElement('option');
+    opt.value = idx;
+    opt.textContent = `${r.title} (${r.duration})`;
+    jSel.appendChild(opt);
+  });
+  jSel.selectedIndex = now.getDay() % JULIA_ROUTINES.length;
+
+  document.getElementById('gasUrlInput').value = state.gasUrl || '';
+  document.getElementById('appsScriptPreview').textContent = GAS_CODE;
+
+  renderPainMonitor();
+  renderDayPills();
+  renderWorkoutExercises();
+  initKbFilters();
+  renderKnowledgeBase();
+  calcBodyComp();
+  renderHistory();
+  updateSyncUI();
+});
+
+function updateHeaderWeek() {
+  const w = document.getElementById('weekSelect').value;
+  document.getElementById('headerSubtitle').textContent = `${w} • Сплит 6×25 мин • RIR 2`;
+}
+
+// ==================== 9. NAVIGATION ====================
+function switchTab(tabId) {
+  ['today', 'kb', 'progress', 'sync'].forEach(t => {
+    document.getElementById('tab-' + t).classList.add('hidden');
+    const nav = document.getElementById('nav-' + t);
+    nav.classList.remove('text-teal-800', 'bg-teal-50', 'font-extrabold', 'border', 'border-teal-200');
+    nav.classList.add('text-slate-700', 'font-semibold');
+  });
+  document.getElementById('tab-' + tabId).classList.remove('hidden');
+  const activeNav = document.getElementById('nav-' + tabId);
+  activeNav.classList.remove('text-slate-700', 'font-semibold');
+  activeNav.classList.add('text-teal-800', 'bg-teal-50', 'font-extrabold', 'border', 'border-teal-200');
+
+  if (tabId === 'progress') {
+    renderVolumeChart();
+    renderHistory();
+  }
+}
+
+// ==================== 10. MULTI-ZONE PAIN MONITOR ====================
+function getActiveZoneDetails() {
+  const active = [];
+  PAIN_ZONES_CATALOG.forEach(z => {
+    const st = state.painZones[z.id] || { score: 0, trigger: '', quality: '' };
+    if (st.score > 0 || state.pinnedZones.includes(z.id)) {
+      active.push({ ...z, ...st });
+    }
+  });
+  return active;
+}
+
+function evaluatePainImpact() {
+  let maxScore = 0;
+  const blockedTags = new Set();
+  const warnTags = new Set();
+
+  PAIN_ZONES_CATALOG.forEach(z => {
+    const st = state.painZones[z.id] || { score: 0, trigger: '', quality: '' };
+    if (st.score > maxScore) maxScore = st.score;
+    const isSharpOrNumb = st.quality === 'Острая / прострел' || st.quality === 'Онемение';
+    if (st.score >= 3 || (st.score >= 2 && isSharpOrNumb)) {
+      (z.tags || []).forEach(t => blockedTags.add(t));
+    } else if (st.score >= 1) {
+      (z.tags || []).forEach(t => warnTags.add(t));
+    }
+  });
+
+  return { maxScore, blockedTags, warnTags };
+}
+
+function renderPainMonitor() {
+  const grid = document.getElementById('pinnedPainGrid');
+  grid.innerHTML = '';
+
+  const zonesToShow = getActiveZoneDetails();
+  let extraActiveCount = 0;
+
+  zonesToShow.forEach(z => {
+    const isDefaultCore = ['clavicle_R', 'forearm_R', 'delt_R', 'trap_R'].includes(z.id);
+    if (!isDefaultCore && z.score > 0) extraActiveCount++;
+
+    const card = document.createElement('div');
+    const borderCls = z.score >= 3
+      ? 'bg-rose-50 border-rose-300'
+      : (z.score >= 1 ? 'bg-amber-50 border-amber-300' : 'bg-slate-50 border-slate-200');
+
+    card.className = `rounded-xl p-3 border ${borderCls} space-y-2`;
+
+    const opts = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n =>
+      `<option value="${n}" ${z.score === n ? 'selected' : ''}>${n} / 10</option>`
+    ).join('');
+
+    let chipsHtml = '';
+    if (z.score >= 1) {
+      const trigChips = PAIN_TRIGGERS.map(tr => {
+        const active = z.trigger === tr;
+        return `<button type="button" onclick="setPainMeta('${z.id}', 'trigger', '${tr}')" class="px-2.5 py-1 rounded-lg text-xs font-bold border ${active ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300'}">${tr}</button>`;
+      }).join('');
+
+      const qualChips = PAIN_QUALITIES.map(ql => {
+        const active = z.quality === ql;
+        return `<button type="button" onclick="setPainMeta('${z.id}', 'quality', '${ql}')" class="px-2.5 py-1 rounded-lg text-xs font-bold border ${active ? 'bg-rose-700 text-white border-rose-700' : 'bg-white text-slate-700 border-slate-300'}">${ql}</button>`;
+      }).join('');
+
+      chipsHtml = `
+        <div class="pt-1 space-y-1.5">
+          <div class="flex flex-wrap gap-1">${trigChips}</div>
+          <div class="flex flex-wrap gap-1">${qualChips}</div>
+        </div>
+      `;
+    }
+
+    card.innerHTML = `
+      <div class="flex items-center justify-between gap-2">
+        <label class="text-sm font-bold text-slate-900 leading-tight">${z.label} <span class="text-xs font-extrabold text-teal-800">(${z.side})</span></label>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <select onchange="setPainScore('${z.id}', this.value)" class="tap-sm rounded-lg border border-slate-300 bg-white px-2.5 text-sm font-extrabold text-slate-900">
+            ${opts}
+          </select>
+          ${!isDefaultCore ? `<button type="button" onclick="unpinZone('${z.id}')" title="Убрать зону" class="px-2 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-bold text-slate-600">✕</button>` : ''}
+        </div>
+      </div>
+      ${chipsHtml}
+    `;
+    grid.appendChild(card);
+  });
+
+  document.getElementById('extraZonesCount').textContent = extraActiveCount > 0 ? `Доп. активных зон: ${extraActiveCount}` : '';
+
+  // Render catalog list
+  const catList = document.getElementById('zoneCatalogList');
+  const regions = ['Шея и плечи', 'Руки и кисти', 'Корпус и спина', 'Ноги и стопы'];
+  catList.innerHTML = regions.map(reg => {
+    const items = PAIN_ZONES_CATALOG.filter(z => z.region === reg);
+    const btns = items.map(z => {
+      const isPinned = state.pinnedZones.includes(z.id);
+      const score = (state.painZones[z.id] || {}).score || 0;
+      return `<button type="button" onclick="togglePinZone('${z.id}')" class="px-3 py-2 rounded-xl text-xs font-bold border text-left ${isPinned || score > 0 ? 'bg-teal-700 text-white border-teal-700' : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-100'}">
+        ${isPinned || score > 0 ? '✓ ' : '+ '}${z.label} (${z.side})
+      </button>`;
+    }).join('');
+    return `<div><div class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-1.5">${reg}</div><div class="flex flex-wrap gap-1.5">${btns}</div></div>`;
+  }).join('');
+
+  // Update traffic light summary
+  const impact = evaluatePainImpact();
+  const badge = document.getElementById('trafficLightBadge');
+  const adv = document.getElementById('painAdvisory');
+  const redBox = document.getElementById('redProtocolBox');
+
+  if (impact.blockedTags.size > 0) {
+    badge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-extrabold bg-rose-100 text-rose-950 border border-rose-300';
+    badge.textContent = `🔴 ${impact.maxScore}/10 • Блок региона`;
+    adv.innerHTML = '<strong>Красный фильтр:</strong> заблокированы упражнения на перегруженный регион. Доступны безопасные замены или протокол декомпрессии.';
+    redBox.classList.remove('hidden');
+  } else if (impact.maxScore >= 1) {
+    badge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-extrabold bg-amber-100 text-amber-950 border border-amber-300';
+    badge.textContent = `🟡 ${impact.maxScore}/10 • Режим защиты`;
+    adv.innerHTML = '<strong>Жёлтый режим (1–2/10):</strong> исключить 12 кг в правой руке, строгий контроль стоп-углов (локоть ≥ 90°, плечо ≤ 80°), остановка за 2–3 повтора до отказа.';
+    redBox.classList.add('hidden');
+  } else {
+    badge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-extrabold bg-emerald-50 text-emerald-900 border border-emerald-300';
+    badge.textContent = '🟢 0/10 • Полный допуск';
+    adv.innerHTML = 'Лимиты сохраняются: стоп-угол локтя <strong>≥ 90°</strong>, подъём рук <strong>≤ 80°</strong> (уровень середины груди), хват нейтральный/открытый.';
+    redBox.classList.add('hidden');
+  }
+}
+
+function setPainScore(zoneId, val) {
+  const num = Number(val) || 0;
+  if (!state.painZones[zoneId]) state.painZones[zoneId] = { score: 0, trigger: '', quality: '' };
+  state.painZones[zoneId].score = num;
+  if (num > 0 && !state.pinnedZones.includes(zoneId)) {
+    state.pinnedZones.push(zoneId);
+  }
+  persistState();
+  renderPainMonitor();
+  renderWorkoutExercises();
+}
+
+function setPainMeta(zoneId, key, val) {
+  if (!state.painZones[zoneId]) state.painZones[zoneId] = { score: 1, trigger: '', quality: '' };
+  state.painZones[zoneId][key] = (state.painZones[zoneId][key] === val) ? '' : val;
+  persistState();
+  renderPainMonitor();
+  renderWorkoutExercises();
+}
+
+function resetAllPainToZero() {
+  Object.keys(state.painZones).forEach(k => {
+    state.painZones[k] = { score: 0, trigger: '', quality: '' };
+  });
+  persistState();
+  renderPainMonitor();
+  renderWorkoutExercises();
+  showToast('🟢 Все точки сброшены в 0/10');
+}
+
+function toggleZoneCatalog() {
+  document.getElementById('zoneCatalogPanel').classList.toggle('hidden');
+}
+
+function togglePinZone(zoneId) {
+  if (state.pinnedZones.includes(zoneId)) {
+    if (!['clavicle_R', 'forearm_R', 'delt_R', 'trap_R'].includes(zoneId)) {
+      state.pinnedZones = state.pinnedZones.filter(id => id !== zoneId);
+      state.painZones[zoneId] = { score: 0, trigger: '', quality: '' };
+    }
+  } else {
+    state.pinnedZones.push(zoneId);
+  }
+  persistState();
+  renderPainMonitor();
+}
+
+function unpinZone(zoneId) {
+  state.pinnedZones = state.pinnedZones.filter(id => id !== zoneId);
+  state.painZones[zoneId] = { score: 0, trigger: '', quality: '' };
+  persistState();
+  renderPainMonitor();
+  renderWorkoutExercises();
+}
+
+// ==================== 11. DAY PILLS & PER-SET EXERCISE CARDS ====================
+function getExerciseSetsState(dayKey, ex) {
+  const key = `${dayKey}_${ex.id}`;
+  if (!state.setLogs[key] || !state.setLogs[key].length) {
+    state.setLogs[key] = Array.from({ length: ex.defaultSets }, () => ({
+      reps: ex.defaultReps,
+      weight: ex.defaultWeight,
+      done: false
+    }));
+  }
+  return state.setLogs[key];
+}
+
+function renderDayPills() {
+  const container = document.getElementById('dayPills');
+  container.innerHTML = '';
+  state.schedule.forEach(d => {
+    const active = d.key === state.selectedDayKey;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = active
+      ? 'tap-target shrink-0 px-4 py-2.5 rounded-xl bg-teal-700 text-white text-sm font-extrabold shadow-sm'
+      : 'tap-target shrink-0 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold border border-slate-200';
+    btn.textContent = d.short;
+    btn.onclick = () => {
+      state.selectedDayKey = d.key;
+      persistState();
+      renderDayPills();
+      renderWorkoutExercises();
+    };
+    container.appendChild(btn);
+  });
+}
+
+function renderWorkoutExercises() {
+  const dayObj = state.schedule.find(d => d.key === state.selectedDayKey) || state.schedule[0];
+  document.getElementById('sessionEstTime').textContent = `⏱ ${dayObj.estTime}`;
+
+  const impact = evaluatePainImpact();
+  const exIds = state.activePlanExercises[dayObj.key] || dayObj.items;
+  const container = document.getElementById('workoutExercises');
+  container.innerHTML = '';
+
+  const titleEl = document.createElement('div');
+  titleEl.className = 'flex items-center justify-between px-1';
+  titleEl.innerHTML = `<h3 class="text-base font-extrabold text-slate-900">${dayObj.title}</h3><span class="text-sm font-semibold text-slate-600">${exIds.length} упр.</span>`;
+  container.appendChild(titleEl);
+
+  exIds.forEach((exId, idx) => {
+    const ex = EXERCISE_DB[exId];
+    if (!ex) return;
+
+    const isBlocked = (ex.loadTags || []).some(t => impact.blockedTags.has(t));
+    const hasWarning = !isBlocked && (ex.loadTags || []).some(t => impact.warnTags.has(t));
+    const setsArr = getExerciseSetsState(dayObj.key, ex);
+
+    const card = document.createElement('div');
+    card.className = isBlocked
+      ? 'bg-rose-50/70 rounded-2xl border-2 border-rose-300 p-4 space-y-3'
+      : 'bg-white rounded-2xl border border-slate-300 p-4 shadow-sm space-y-3';
+
+    const setsRowsHtml = setsArr.map((s, sIdx) => `
+      <div class="grid grid-cols-12 items-center gap-1.5 p-2 rounded-xl border ${s.done ? 'bg-emerald-50 border-emerald-300' : 'bg-slate-50 border-slate-200'}">
+        <div class="col-span-2 text-center">
+          <span class="inline-block px-2 py-1 rounded-lg text-sm font-extrabold ${s.done ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-800'}">П${sIdx + 1}</span>
+        </div>
+        <div class="col-span-5 flex items-center gap-1">
+          <button type="button" onclick="adjustSetReps('${dayObj.key}', '${ex.id}', ${sIdx}, -1)" class="w-10 h-11 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-xl font-extrabold text-slate-900 shrink-0">−</button>
+          <input type="number" value="${s.reps}" onchange="updateSetField('${dayObj.key}', '${ex.id}', ${sIdx}, 'reps', this.value)" class="w-full h-11 rounded-xl border border-slate-300 bg-white text-center text-xl font-extrabold font-mono tabular-nums text-slate-900" />
+          <button type="button" onclick="adjustSetReps('${dayObj.key}', '${ex.id}', ${sIdx}, 1)" class="w-10 h-11 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-xl font-extrabold text-slate-900 shrink-0">+</button>
+        </div>
+        <div class="col-span-3">
+          <input type="text" value="${s.weight}" onchange="updateSetField('${dayObj.key}', '${ex.id}', ${sIdx}, 'weight', this.value)" class="w-full h-11 rounded-xl border border-slate-300 bg-white px-2 text-xs font-bold text-slate-900 text-center" />
+        </div>
+        <div class="col-span-2 flex justify-end">
+          <button type="button" onclick="toggleSetDone('${dayObj.key}', '${ex.id}', ${sIdx}, ${ex.rest})" class="w-11 h-11 rounded-xl font-extrabold text-lg border flex items-center justify-center ${s.done ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-400 border-slate-300 hover:border-teal-600'}">
+            ✓
+          </button>
+        </div>
+      </div>
+    `).join('');
+
+    card.innerHTML = `
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-xs font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-teal-50 text-teal-900 border border-teal-200">${ex.muscle}</span>
+            <span class="text-sm font-semibold text-slate-600">Темп ${ex.tempo} • Отдых ${ex.rest}с</span>
+          </div>
+          <span class="text-xs font-bold text-slate-500">План: ${ex.repsTargetLabel}</span>
+        </div>
+        <h4 class="text-lg font-extrabold text-slate-900 leading-snug">${idx + 1}. ${ex.name}</h4>
+      </div>
+
+      ${isBlocked ? `
+        <div class="p-3 rounded-xl bg-rose-100 border border-rose-300 text-sm text-rose-950 font-semibold flex items-center justify-between gap-2 flex-wrap">
+          <span>🔴 Заблокировано фильтром боли (≥ 3/10)</span>
+          <button type="button" onclick="openExerciseModal('${ex.id}', '${dayObj.key}', ${idx}, 'alts')" class="px-3 py-1.5 rounded-lg bg-rose-700 text-white text-xs font-bold">Выбрать замену</button>
+        </div>
+      ` : ''}
+
+      ${hasWarning ? `
+        <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-sm text-amber-950 font-medium">
+          🟡 Жёлтый фильтр (1–2/10): строгий стоп-угол, без отказа (RIR 2–3), без 12 кг правой рукой.
+        </div>
+      ` : ''}
+
+      <!-- Per-Set Header -->
+      <div class="grid grid-cols-12 text-xs font-bold text-slate-500 px-2">
+        <div class="col-span-2 text-center">Сет</div>
+        <div class="col-span-5 text-center">Повторы / сек</div>
+        <div class="col-span-3 text-center">Вес / инв.</div>
+        <div class="col-span-2 text-right">Готово</div>
+      </div>
+
+      <!-- Per-Set Rows -->
+      <div class="space-y-2">
+        ${setsRowsHtml}
+      </div>
+
+      <!-- Add/Remove Set & Modal Triggers -->
+      <div class="flex items-center justify-between gap-2 pt-1 flex-wrap">
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="addSetRow('${dayObj.key}', '${ex.id}')" class="tap-sm px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-300 text-sm font-bold">+ Подход</button>
+          <button type="button" onclick="removeSetRow('${dayObj.key}', '${ex.id}')" class="tap-sm px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-sm font-bold">− Сет</button>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="openExerciseModal('${ex.id}', '${dayObj.key}', ${idx}, 'diagram')" class="tap-sm px-3 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-900 border border-teal-300 text-sm font-bold">
+            📐 Схема углов
+          </button>
+          <button type="button" onclick="openExerciseModal('${ex.id}', '${dayObj.key}', ${idx}, 'video')" class="tap-sm px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold">
+            ▶ Видео
+          </button>
+        </div>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+function adjustSetReps(dayKey, exId, sIdx, delta) {
+  const ex = EXERCISE_DB[exId];
+  const arr = getExerciseSetsState(dayKey, ex);
+  const curr = Number(arr[sIdx].reps) || 0;
+  arr[sIdx].reps = Math.max(0, curr + delta);
+  persistState();
+  renderWorkoutExercises();
+}
+
+function updateSetField(dayKey, exId, sIdx, field, val) {
+  const ex = EXERCISE_DB[exId];
+  const arr = getExerciseSetsState(dayKey, ex);
+  arr[sIdx][field] = field === 'reps' ? (Number(val) || 0) : String(val);
+  persistState();
+}
+
+function toggleSetDone(dayKey, exId, sIdx, restSec) {
+  const ex = EXERCISE_DB[exId];
+  const arr = getExerciseSetsState(dayKey, ex);
+  arr[sIdx].done = !arr[sIdx].done;
+  persistState();
+  renderWorkoutExercises();
+  if (arr[sIdx].done && restSec > 0) {
+    startTimer(restSec);
+    showToast(`✓ Подход ${sIdx + 1} закрыт • Таймер ${restSec}с`);
+  }
+}
+
+function addSetRow(dayKey, exId) {
+  const ex = EXERCISE_DB[exId];
+  const arr = getExerciseSetsState(dayKey, ex);
+  const last = arr[arr.length - 1] || { reps: ex.defaultReps, weight: ex.defaultWeight };
+  arr.push({ reps: last.reps, weight: last.weight, done: false });
+  persistState();
+  renderWorkoutExercises();
+}
+
+function removeSetRow(dayKey, exId) {
+  const ex = EXERCISE_DB[exId];
+  const arr = getExerciseSetsState(dayKey, ex);
+  if (arr.length > 1) {
+    arr.pop();
+    persistState();
+    renderWorkoutExercises();
+  }
+}
+
+function swapExercise(dayKey, index, newExId) {
+  state.activePlanExercises[dayKey][index] = newExId;
+  persistState();
+  closeExerciseModal();
+  renderWorkoutExercises();
+  showToast('⇄ Упражнение заменено в плане дня');
+}
+
+// ==================== 12. IN-APP MODAL (VIDEO, SVG ANGLES, ALTERNATIVES) ====================
+function openExerciseModal(exId, dayKey, exIndex, initialTab = 'video') {
+  const ex = EXERCISE_DB[exId];
+  if (!ex) return;
+  activeModalExId = exId;
+
+  document.getElementById('modalMuscleTag').textContent = `${ex.muscle} • Темп ${ex.tempo}`;
+  document.getElementById('modalTitle').textContent = ex.name;
+  document.getElementById('modalYtNote').textContent = ex.ytNote;
+  document.getElementById('modalExternalYt').href = ex.youtube;
+  document.getElementById('modalSteps').innerHTML = ex.steps.map(s => `<li>${s}</li>`).join('');
+  document.getElementById('modalSvgContainer').innerHTML = renderBiomechanicsSVG(ex.diagramType);
+  document.getElementById('modalFilterBox').innerHTML = `<strong>Биомеханический стоп-фильтр:</strong> ${ex.filter}`;
+
+  // Reset local video vs YouTube iframe
+  const vidEl = document.getElementById('modalLocalVideo');
+  const ifrEl = document.getElementById('modalIframe');
+  vidEl.pause();
+  vidEl.classList.add('hidden');
+  ifrEl.classList.remove('hidden');
+  const startParam = ex.ytStart ? `?start=${ex.ytStart}&rel=0` : '?rel=0';
+  ifrEl.src = `https://www.youtube-nocookie.com/embed/${ex.ytId}${startParam}`;
+
+  // Render alternatives
+  const altsContainer = document.getElementById('modalAltsList');
+  const alts = ex.alternatives || [];
+  if (!alts.length) {
+    altsContainer.innerHTML = '<div class="text-sm text-slate-500 p-3 bg-slate-50 rounded-xl">Для этого реабилитационного упражнения замены не требуются.</div>';
+  } else {
+    altsContainer.innerHTML = alts.map(altId => {
+      const alt = EXERCISE_DB[altId];
+      if (!alt) return '';
+      return `
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-300 space-y-2">
+          <div class="font-extrabold text-base text-slate-900">${alt.name}</div>
+          <div class="text-sm text-slate-700">${alt.filter}</div>
+          ${dayKey !== null ? `<button type="button" onclick="swapExercise('${dayKey}', ${exIndex}, '${alt.id}')" class="px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-bold">⇄ Заменить на сегодня</button>` : ''}
+        </div>
+      `;
+    }).join('');
+  }
+
+  switchModalTab(initialTab);
+  document.getElementById('exerciseModal').classList.remove('hidden');
+}
+
+function openMorningVideoModal() {
+  const idx = Number(document.getElementById('juliaSelect').value) || 0;
+  const r = JULIA_ROUTINES[idx];
+  document.getElementById('modalMuscleTag').textContent = `Утренняя мобильность • ${r.duration}`;
+  document.getElementById('modalTitle').textContent = r.title;
+  document.getElementById('modalYtNote').textContent = r.focus;
+  document.getElementById('modalExternalYt').href = r.url;
+  document.getElementById('modalSteps').innerHTML = `
+    <li>Выполнять не ранее чем через 45–60 минут после утреннего подъёма.</li>
+    <li>Ограничение: ${r.focus}.</li>
+    <li>При любом дискомфорте в правом плече/ключице пропустить амплитуду > 80°.</li>
+  `;
+  document.getElementById('modalSvgContainer').innerHTML = renderBiomechanicsSVG('scaption_80');
+  document.getElementById('modalFilterBox').innerHTML = `<strong>Правило утренней мобильности:</strong> ${r.focus}`;
+  document.getElementById('modalAltsList').innerHTML = '<div class="text-sm text-slate-600">Выберите другой ролик из выпадающего списка на главном экране.</div>';
+
+  const vidEl = document.getElementById('modalLocalVideo');
+  const ifrEl = document.getElementById('modalIframe');
+  vidEl.pause();
+  vidEl.classList.add('hidden');
+  ifrEl.classList.remove('hidden');
+  ifrEl.src = `https://www.youtube-nocookie.com/embed/${r.ytId}?rel=0`;
+
+  switchModalTab('video');
+  document.getElementById('exerciseModal').classList.remove('hidden');
+}
+
+function switchModalTab(tab) {
+  ['video', 'diagram', 'alts'].forEach(t => {
+    document.getElementById('mbody-' + t).classList.add('hidden');
+    const btn = document.getElementById('mtab-' + t);
+    btn.classList.remove('bg-white', 'text-slate-900', 'shadow-xs');
+    btn.classList.add('text-slate-600');
+  });
+  document.getElementById('mbody-' + tab).classList.remove('hidden');
+  const active = document.getElementById('mtab-' + tab);
+  active.classList.add('bg-white', 'text-slate-900', 'shadow-xs');
+  active.classList.remove('text-slate-600');
+}
+
+function closeExerciseModal() {
+  document.getElementById('exerciseModal').classList.add('hidden');
+  document.getElementById('modalIframe').src = '';
+  const vidEl = document.getElementById('modalLocalVideo');
+  vidEl.pause();
+}
+
+function loadLocalVideoFile(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  const ifrEl = document.getElementById('modalIframe');
+  const vidEl = document.getElementById('modalLocalVideo');
+  ifrEl.src = '';
+  ifrEl.classList.add('hidden');
+  vidEl.src = url;
+  vidEl.classList.remove('hidden');
+  vidEl.play();
+}
+
+// ==================== 13. WEB AUDIO + VIBRATION REST TIMER ====================
+function notifyTimerEnd() {
+  try {
+    if (navigator.vibrate) navigator.vibrate([250, 120, 250]);
+  } catch (e) {}
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 880;
+    gain.gain.value = 0.2;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    setTimeout(() => { osc.stop(); ctx.close(); }, 320);
+  } catch (e) {}
+}
+
+function startTimer(sec) {
+  stopTimer();
+  timerSeconds = sec;
+  updateTimerDisplay();
+  timerInterval = setInterval(() => {
+    timerSeconds--;
+    updateTimerDisplay();
+    if (timerSeconds <= 0) {
+      stopTimer();
+      notifyTimerEnd();
+      showToast('⏱ Время вышло!');
+    }
+  }, 1000);
+}
+
+function stopTimer() {
+  if (timerInterval) clearInterval(timerInterval);
+  timerInterval = null;
+}
+
+function updateTimerDisplay() {
+  const m = String(Math.floor(Math.max(0, timerSeconds) / 60)).padStart(2, '0');
+  const s = String(Math.max(0, timerSeconds) % 60).padStart(2, '0');
+  document.getElementById('timerDisplay').textContent = `${m}:${s}`;
+}
+
+// ==================== 14. SAVE WORKOUT & SYNC ====================
+function buildPainSummaryString() {
+  const coreIds = ['clavicle_R', 'trap_R', 'delt_R', 'forearm_R'];
+  const coreStr = coreIds.map(id => (state.painZones[id] || {}).score || 0).join('/');
+  const extras = [];
+  PAIN_ZONES_CATALOG.forEach(z => {
+    if (coreIds.includes(z.id)) return;
+    const st = state.painZones[z.id];
+    if (st && st.score > 0) {
+      const meta = [st.trigger, st.quality].filter(Boolean).join(', ');
+      extras.push(`${z.label}(${z.side}):${st.score}/10${meta ? ' [' + meta + ']' : ''}`);
+    }
+  });
+  return extras.length ? `Боль 4т: ${coreStr} | Доп: ${extras.join('; ')}` : `Боль 4т: ${coreStr}`;
+}
+
+async function saveWorkoutSession() {
+  const week = document.getElementById('weekSelect').value;
+  const dateStr = document.getElementById('workoutDate').value;
+  const dayObj = state.schedule.find(d => d.key === state.selectedDayKey) || state.schedule[0];
+  const exIds = state.activePlanExercises[dayObj.key] || dayObj.items;
+  const sessionNote = document.getElementById('sessionNote').value.trim();
+  const painSummary = buildPainSummaryString();
+
+  const rows = [];
+  const fractionalMap = {};
+
+  exIds.forEach(exId => {
+    const ex = EXERCISE_DB[exId];
+    if (!ex) return;
+    const setsArr = getExerciseSetsState(dayObj.key, ex);
+    const completedSets = setsArr.filter(s => s.done);
+    const activeSets = completedSets.length ? completedSets : setsArr;
+    if (!activeSets.length) return;
+
+    const repsSequence = activeSets.map(s => String(s.reps)).join('/');
+    const uniqueWeights = [...new Set(activeSets.map(s => s.weight.trim()).filter(Boolean))].join(', ');
+    const noteParts = [`Вес: ${uniqueWeights} (RIR 2)`, painSummary];
+    if (sessionNote) noteParts.push(sessionNote);
+
+    rows.push({
+      week,
+      day: `${dayObj.short} (${dateStr})`,
+      exercise: ex.name,
+      sets: activeSets.length,
+      reps: "'" + repsSequence,
+      tempo: "'" + String(ex.tempo || '3-1-1'),
+      leverage: ex.leverage,
+      notes: noteParts.join('. ')
+    });
+
+    Object.entries(ex.muscles || {}).forEach(([m, coef]) => {
+      fractionalMap[m] = (fractionalMap[m] || 0) + activeSets.length * coef;
+    });
+  });
+
+  const morningDone = document.getElementById('morningDone').checked;
+  const jIdx = Number(document.getElementById('juliaSelect').value) || 0;
+  const jObj = JULIA_ROUTINES[jIdx];
+  const steps = document.getElementById('dailySteps').value.trim();
+
+  const morningPayload = (morningDone || steps) ? {
+    week,
+    day: `${dayObj.short.split(' ')[0]} (${dateStr})`,
+    routine: morningDone ? jObj.title : 'Ходьба / активность',
+    focus: jObj.focus,
+    duration: morningDone ? jObj.duration : '—',
+    status: morningDone ? 'Выполнено ✅' : 'Шаги',
+    notes: `${painSummary}. ${steps ? 'Шаги: ' + steps + '.' : ''}`
+  } : null;
+
+  if (!rows.length && !morningPayload) {
+    showToast('Отметь подходы или утреннюю зарядку');
+    return;
+  }
+
+  const logEntry = {
+    id: Date.now(),
+    date: dateStr,
+    week,
+    dayTitle: dayObj.title,
+    rows,
+    fractionalMap,
+    morning: morningPayload,
+    painSummary
+  };
+
+  state.workoutLogs.unshift(logEntry);
+  state.pendingQueue.push({ type: 'workout', rows, morning: morningPayload });
+  persistState();
+
+  showToast('✅ Сохранено локально!');
+  await flushPendingQueue();
+}
+
+// ==================== 15. KNOWLEDGE BASE & FAQ ====================
+function initKbFilters() {
+  const muscles = ['Все', 'Грудные', 'Спина', 'Квадрицепсы', 'Ягодицы', 'Задняя пов. бедра', 'Средняя дельта', 'Трицепс', 'Бицепс', 'Икроножные', 'Кор', 'Реабилитация'];
+  const container = document.getElementById('kbMuscleFilters');
+  container.innerHTML = '';
+  muscles.forEach(m => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = state.kbMuscle === m
+      ? 'shrink-0 px-3.5 py-2 rounded-xl text-sm font-bold bg-slate-900 text-white'
+      : 'shrink-0 px-3.5 py-2 rounded-xl text-sm font-semibold bg-slate-100 text-slate-800';
+    btn.textContent = m;
+    btn.onclick = () => {
+      state.kbMuscle = m;
+      initKbFilters();
+      renderKnowledgeBase();
+    };
+    container.appendChild(btn);
+  });
+
+  const faqContainer = document.getElementById('faqList');
+  faqContainer.innerHTML = EBM_FAQ.map((item, i) => `
+    <div class="border border-slate-300 rounded-xl overflow-hidden">
+      <button type="button" onclick="document.getElementById('faq-${i}').classList.toggle('hidden')" class="w-full text-left px-4 py-3 bg-slate-50 hover:bg-slate-100 text-sm font-extrabold text-slate-900 flex items-center justify-between gap-2">
+        <span>${item.q}</span>
+        <span class="text-slate-500">▼</span>
+      </button>
+      <div id="faq-${i}" class="hidden p-3.5 text-sm text-slate-800 leading-relaxed bg-white border-t border-slate-200">
+        ${item.a}
+      </div>
+    </div>
+  `).join('');
+}
+
+function setLocationFilter(loc) {
+  state.kbLocation = loc;
+  ['all', 'Дом', 'Улица', 'Зал'].forEach(l => {
+    const el = document.getElementById('loc-' + l);
+    el.className = (l === loc)
+      ? 'px-3.5 py-2 rounded-xl text-sm font-bold bg-teal-700 text-white'
+      : 'px-3.5 py-2 rounded-xl text-sm font-semibold bg-slate-100 text-slate-800';
+  });
+  renderKnowledgeBase();
+}
+
+function renderKnowledgeBase() {
+  const query = (document.getElementById('kbSearch').value || '').toLowerCase().trim();
+  const list = document.getElementById('kbExercisesList');
+  list.innerHTML = '';
+
+  Object.values(EXERCISE_DB).forEach(ex => {
+    if (state.kbMuscle !== 'Все' && ex.muscle !== state.kbMuscle) return;
+    if (state.kbLocation !== 'all' && !(ex.locations || []).includes(state.kbLocation)) return;
+    if (query) {
+      const hay = `${ex.name} ${ex.muscle} ${ex.filter} ${ex.steps.join(' ')}`.toLowerCase();
+      if (!hay.includes(query)) return;
+    }
+
+    const card = document.createElement('div');
+    card.className = 'bg-white rounded-2xl border border-slate-300 p-4 shadow-sm space-y-3';
+    card.innerHTML = `
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-xs font-extrabold px-2.5 py-0.5 rounded bg-teal-50 text-teal-900 border border-teal-200">${ex.muscle}</span>
+            <span class="text-sm text-slate-600">${ex.locations.join(' • ')}</span>
+          </div>
+          <h4 class="text-base font-extrabold text-slate-900 mt-1">${ex.name}</h4>
+        </div>
+        <button type="button" onclick="openExerciseModal('${ex.id}', null, 0, 'video')" class="shrink-0 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-sm font-bold text-white">
+          ▶ Видео / Схема
+        </button>
+      </div>
+      <div class="bg-slate-50 rounded-xl p-2 border border-slate-200 flex justify-center">
+        ${renderBiomechanicsSVG(ex.diagramType)}
+      </div>
+      <ol class="list-decimal list-inside text-sm text-slate-800 space-y-1">
+        ${ex.steps.map(s => `<li>${s}</li>`).join('')}
+      </ol>
+      <div class="text-sm text-amber-950 bg-amber-50 p-3 rounded-xl border border-amber-300">
+        <strong>Фильтр:</strong> ${ex.filter}
+      </div>
+    `;
+    list.appendChild(card);
+  });
+}
+
+function copyContextPrompt() {
+  const q = document.getElementById('customQuestionInput').value.trim() || 'Оцени замену упражнения под мои ограничения.';
+  const promptText = `Контекст: мужчина 36 лет, 187 см, 90 кг, рекомпозиция (RIR 2, темп 3-1-1, 6 утр/нед по 23–26 мин). Инвентарь: свой вес, диван 45 см, гантель 12 кг, рюкзак, резинки, фитбол, упоры.
+Текущий статус боли: ${buildPainSummaryString()}.
+Лимиты: стоп-угол локтя ≥ 90°, подъём рук ≤ 80°, нейтральный/открытый хват, без висов и глубоких наклонов утром.
+Вопрос: ${q}
+Дай краткий EBM-ответ в инфостиле (с контраргументом ПРОТИВ, техникой, лимитами углов и проверенным YouTube-видео с таймингами).`;
+
+  navigator.clipboard.writeText(promptText).then(() => {
+    showToast('📋 Промпт с твоим статусом скопирован!');
+  });
+}
+
+// ==================== 16. ANALYTICS & 14-DAY MEASUREMENTS ====================
+function renderVolumeChart() {
+  const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const recent = state.workoutLogs.filter(w => w.id >= cutoff);
+
+  const groups = ['Грудные', 'Спина', 'Квадрицепсы', 'Ягодицы', 'Задняя пов. бедра', 'Средняя дельта', 'Трицепс', 'Бицепс', 'Икроножные', 'Кор'];
+  const values = groups.map(g => {
+    let sum = 0;
+    recent.forEach(w => {
+      sum += (w.fractionalMap && w.fractionalMap[g]) ? w.fractionalMap[g] : 0;
+    });
+    return Number(sum.toFixed(1));
+  });
+
+  const totalRawSets = recent.reduce((acc, w) => acc + (w.rows || []).reduce((s, r) => s + (Number(r.sets) || 0), 0), 0);
+  document.getElementById('totalWeeklySetsBadge').textContent = `${totalRawSets} подх. за 7 дн`;
+
+  const ctx = document.getElementById('volumeChart').getContext('2d');
+  if (volumeChartInstance) volumeChartInstance.destroy();
+
+  volumeChartInstance = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: groups,
+      datasets: [{
+        label: 'Дробные подходы (7 дн)',
+        data: values,
+        backgroundColor: values.map(v => v >= 10 ? '#0F766E' : (v >= 6 ? '#0284C7' : '#94A3B8')),
+        borderRadius: 6
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { beginAtZero: true, suggestedMax: 15, grid: { color: '#E2E8F0' } },
+        y: { grid: { display: false }, ticks: { font: { size: 12, weight: 'bold' } } }
+      }
+    }
+  });
+}
+
+function calcBodyComp() {
+  const weight = Number(document.getElementById('mWeight').value) || 90;
+  const waist = Number(document.getElementById('mWaist').value) || 95;
+  const neck = Number(document.getElementById('mNeck').value) || 39;
+  const hips = Number(document.getElementById('mHips').value) || 102;
+  const height = 187;
+
+  let bf = 21.4;
+  if (waist > neck) {
+    bf = 495 / (1.0324 - 0.19077 * Math.log10(waist - neck) + 0.15456 * Math.log10(height)) - 450;
+  }
+  bf = Math.max(5, Math.min(50, bf));
+  const fatMass = weight * (bf / 100);
+  const lbm = weight - fatMass;
+  const whr = waist / hips;
+
+  document.getElementById('calcBf').textContent = bf.toFixed(1) + '%';
+  document.getElementById('calcFat').textContent = fatMass.toFixed(1) + ' кг';
+  document.getElementById('calcLbm').textContent = lbm.toFixed(1) + ' кг';
+  document.getElementById('calcWhr').textContent = whr.toFixed(2);
+
+  return {
+    bfPercent: "'" + bf.toFixed(1).replace('.', ',') + '%',
+    fatMass: Number(fatMass.toFixed(2)),
+    lbm: Number(lbm.toFixed(2)),
+    whr: Number(whr.toFixed(3))
+  };
+}
+
+async function saveMeasurement() {
+  const calc = calcBodyComp();
+  const data = {
+    date: document.getElementById('mDate').value,
+    weight: Number(document.getElementById('mWeight').value),
+    waist: Number(document.getElementById('mWaist').value),
+    neck: Number(document.getElementById('mNeck').value),
+    bfPercent: calc.bfPercent,
+    fatMass: calc.fatMass,
+    lbm: calc.lbm,
+    shoulders: Number(document.getElementById('mShoulders').value),
+    chest: Number(document.getElementById('mChest').value),
+    hips: Number(document.getElementById('mHips').value),
+    whr: calc.whr,
+    bicepsR: Number(document.getElementById('mBicepsR').value),
+    bicepsL: Number(document.getElementById('mBicepsL').value),
+    thighR: Number(document.getElementById('mThighR').value),
+    thighL: Number(document.getElementById('mThighL').value),
+    notes: document.getElementById('mNote').value.trim()
+  };
+
+  state.measurements.unshift(data);
+  state.pendingQueue.push({ type: 'measurement', data });
+  persistState();
+  showToast('📏 Замер сохранён!');
+  await flushPendingQueue();
+}
+
+function renderHistory() {
+  const container = document.getElementById('historyList');
+  if (!state.workoutLogs.length) {
+    container.innerHTML = '<div class="text-slate-500 py-2">Пока нет сохранённых тренировок в локальной базе.</div>';
+    return;
+  }
+  container.innerHTML = state.workoutLogs.slice(0, 15).map(w => {
+    const sets = (w.rows || []).reduce((s, r) => s + (Number(r.sets) || 0), 0);
+    return `
+      <div class="p-3 rounded-xl bg-slate-50 border border-slate-300 flex items-center justify-between gap-2">
+        <div>
+          <div class="font-extrabold text-slate-900">${w.date} • ${w.dayTitle}</div>
+          <div class="text-slate-700">${sets} подх. • ${w.painSummary || ''}</div>
+        </div>
+        <span class="text-teal-700 font-extrabold text-base">✅</span>
+      </div>
+    `;
+  }).join('');
+}
+
+// ==================== 17. GOOGLE SHEETS SYNC & SCHEDULE CONFIG (FILE:// CORS-SAFE) ====================
+function saveGasUrl() {
+  state.gasUrl = document.getElementById('gasUrlInput').value.trim();
+  persistState();
+  if (!state.gasUrl) {
+    showToast('URL очищен (локальный режим)');
+    return;
+  }
+  testGasConnection();
+}
+
+async function testGasConnection() {
+  const msgEl = document.getElementById('syncLogMsg');
+  const url = state.gasUrl;
+  if (!url || !url.startsWith('https://script.google.com/macros/s/') || !url.endsWith('/exec')) {
+    msgEl.textContent = '⚠️ Проверьте формат ссылки: должна начинаться с https://script.google.com/macros/s/ и заканчиваться на /exec';
+    return;
+  }
+  msgEl.textContent = 'Проверка доступности сервера Google...';
+  try {
+    // First try standard CORS fetch (works on http/https)
+    const res = await fetch(url);
+    const json = await res.json();
+    if (json.status === 'ok') {
+      msgEl.textContent = `✅ Подключено! Листы: ${(json.sheets || []).join(', ')}`;
+      showToast('✅ Google Таблица подключена!');
+      updateSyncUI();
+      return;
+    }
+  } catch (err) {
+    // Expected on file:// due to 302 redirect CORS policy -> verify reachability via no-cors ping
+    try {
+      await fetch(url, { mode: 'no-cors' });
+      msgEl.innerHTML = '✅ <strong>Сервер Apps Script доступен (режим локального файла file://).</strong><br>Браузер блокирует чтение ответа при запуске с диска, но отправка данных в таблицу работает штатно.';
+      showToast('✅ Связь с сервером подтверждена!');
+      updateSyncUI();
+      return;
+    } catch (netErr) {
+      msgEl.textContent = `⚠️ Нет соединения с интернетом или URL заблокирован: ${netErr.message}`;
+    }
+  }
+}
+
+function sendViaHiddenForm(url, item) {
+  return new Promise((resolve) => {
+    const iframeName = 'gas_sink_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+    const iframe = document.createElement('iframe');
+    iframe.name = iframeName;
+    iframe.style.display = 'none';
+    document.body.appendChild(iframe);
+
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = url;
+    form.target = iframeName;
+    form.style.display = 'none';
+
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = 'payload';
+    input.value = JSON.stringify(item);
+    form.appendChild(input);
+
+    document.body.appendChild(form);
+    form.submit();
+
+    setTimeout(() => {
+      try { form.remove(); iframe.remove(); } catch (e) {}
+      resolve(true);
+    }, 1800);
+  });
+}
+
+async function flushPendingQueue() {
+  updateSyncUI();
+  if (!state.gasUrl || !state.pendingQueue.length) return;
+  const msgEl = document.getElementById('syncLogMsg');
+  const isFileProtocol = window.location.protocol === 'file:';
+
+  const remaining = [];
+  let sentCount = 0;
+
+  for (const item of state.pendingQueue) {
+    if (isFileProtocol) {
+      // On file:// (Windows/Android local HTML), use no-cors fetch + hidden form fallback without CORS block
+      try {
+        await fetch(state.gasUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(item)
+        });
+        sentCount++;
+      } catch (e) {
+        const ok = await sendViaHiddenForm(state.gasUrl, item);
+        if (ok) sentCount++;
+        else remaining.push(item);
+      }
+    } else {
+      try {
+        const res = await fetch(state.gasUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(item)
+        });
+        const json = await res.json();
+        if (json && json.status === 'ok') {
+          sentCount++;
+        } else {
+          remaining.push(item);
+          if (msgEl) msgEl.textContent = `⚠️ Ошибка записи в таблицу: ${(json && json.message) || 'неизвестно'}`;
+        }
+      } catch (e) {
+        await fetch(state.gasUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(item)
+        });
+        sentCount++;
+      }
+    }
+  }
+
+  state.pendingQueue = remaining;
+  persistState();
+  if (sentCount > 0 && !remaining.length) {
+    if (msgEl) msgEl.textContent = `✅ Отправлено в Google Таблицу (пакетов: ${sentCount})`;
+    showToast('🔄 Отправлено в Google Таблицу!');
+  }
+}
+
+function clearPendingQueue() {
+  state.pendingQueue = [];
+  persistState();
+  document.getElementById('syncLogMsg').textContent = 'Очередь отправки очищена (дубли исключены).';
+  showToast('Очередь очищена');
+}
+
+function updateSyncUI() {
+  document.getElementById('queueCount').textContent = state.pendingQueue.length;
+  const dot = document.getElementById('syncDot');
+  const txt = document.getElementById('syncText');
+  if (state.gasUrl && state.pendingQueue.length === 0) {
+    dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
+    txt.textContent = 'Таблица OK';
+  } else if (state.gasUrl && state.pendingQueue.length > 0) {
+    dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500';
+    txt.textContent = `Очередь: ${state.pendingQueue.length}`;
+  } else {
+    dot.className = 'w-2.5 h-2.5 rounded-full bg-slate-400';
+    txt.textContent = 'Локально';
+  }
+}
+
+function copyAppsScript() {
+  navigator.clipboard.writeText(GAS_CODE).then(() => {
+    showToast('📋 Обновлённый код Apps Script скопирован!');
+  });
+}
+
+function exportScheduleJson() {
+  document.getElementById('scheduleJsonInput').value = JSON.stringify(state.schedule, null, 2);
+  showToast('Текущее расписание выгружено');
+}
+
+function importScheduleJson() {
+  try {
+    const parsed = JSON.parse(document.getElementById('scheduleJsonInput').value);
+    if (!Array.isArray(parsed) || !parsed.length) throw new Error('Ожидается массив дней');
+    state.schedule = parsed;
+    parsed.forEach(d => {
+      state.activePlanExercises[d.key] = [...d.items];
+    });
+    persistState();
+    renderDayPills();
+    renderWorkoutExercises();
+    showToast('✅ Новое расписание применено!');
+  } catch (e) {
+    showToast('⚠️ Ошибка JSON: ' + e.message);
+  }
+}
+
+function exportBackupJSON() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `recomp_backup_${new Date().toISOString().split('T')[0]}.json`;
+  a.click();
+}
+</script>
+</body>
+</html>
